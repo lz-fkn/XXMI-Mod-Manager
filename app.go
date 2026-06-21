@@ -29,10 +29,10 @@ import (
 
 	"github.com/google/uuid"
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/mholt/archiver/v3"
 	"github.com/nfnt/resize"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"xxmimm/internal"
 	"xxmimm/internal/gamebanana"
 	"xxmimm/internal/xxmi"
 )
@@ -588,7 +588,7 @@ func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5ha
 	}
 
 	atomic.StoreInt32(&a.status, 999)
-	if err := archiver.Unarchive(filePath, extractDir); err != nil {
+	if err := internal.Extract(filePath, extractDir); err != nil {
 		os.RemoveAll(downloadDir)
 		os.RemoveAll(extractDir)
 		return fmt.Sprintf("[extract] failed (not a valid archive?): %v", err)
@@ -633,4 +633,45 @@ func (a *App) CleanupTempDirs(dirs []string) {
 
 func (a *App) QMIStatus() int {
 	return int(atomic.LoadInt32(&a.status))
+}
+
+type ModDirInfoResult struct {
+	Status     string `json:"status"`
+	LastEdited string `json:"last_edited"`
+	FolderSize int64  `json:"folder_size"`
+}
+
+func (a *App) GetModDirInfo(uuid string) ModDirInfoResult {
+	modDir := filepath.Join(a.root, uuid)
+
+	dirInfo, err := os.Stat(modDir)
+	if err != nil {
+		return ModDirInfoResult{Status: fmt.Sprintf("Failed to stat directory: %v", err)}
+	}
+
+	var totalSize int64
+	lastModTime := dirInfo.ModTime()
+
+	err = filepath.Walk(modDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			totalSize += info.Size()
+		}
+		if info.ModTime().After(lastModTime) {
+			lastModTime = info.ModTime()
+		}
+		return nil
+	})
+
+	if err != nil {
+		return ModDirInfoResult{Status: fmt.Sprintf("Failed to calculate folder info: %v", err)}
+	}
+
+	return ModDirInfoResult{
+		Status:     "Success",
+		LastEdited: lastModTime.Format("2006-01-02 15:04:05"),
+		FolderSize: totalSize,
+	}
 }

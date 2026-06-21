@@ -223,12 +223,14 @@ function showToast(message, isError = 0) {
   }, displayDuration);
 }
 
-function openModal(uuid) {
+async function openModal(uuid) {
   const mod = loadedModsCache.find((m) => m.uuid === uuid);
   if (!mod) return;
 
   const modalDesc = document.getElementById("modal-desc");
   const modalUuid = document.getElementById("modal-uuid");
+  const modalDate = document.getElementById("modal-date");
+  const modalSize = document.getElementById("modal-size");
 
   document.getElementById("modal-title").innerText = mod.name;
 
@@ -244,6 +246,9 @@ function openModal(uuid) {
     };
   }
 
+  if (modalDate) modalDate.innerHTML = `Date: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
+  if (modalSize) modalSize.innerHTML = `Size: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
+
   modalDesc.innerHTML = marked.parse(mod.description);
 
   modalDesc.querySelectorAll("a").forEach((link) => {
@@ -257,6 +262,27 @@ function openModal(uuid) {
   });
 
   document.getElementById("desc-modal").classList.add("active");
+
+  const res0 = await window.go.main.App.GetModDirInfo(mod.uuid);
+
+  if (res0.status !== "Success") {
+    showToast(res0.status, 1);
+    if (modalDate) modalDate.innerText = "Date: Error loading";
+    if (modalSize) modalSize.innerText = "Size: Error loading";
+    return;
+  }
+
+  if (modalDate) {
+    modalDate.innerText = `Date: ${res0.last_edited}`;
+  }
+
+  if (modalSize) {
+    const formattedSize = res0.folder_size > 1024 * 1024 
+      ? `${(res0.folder_size / (1024 * 1024)).toFixed(2)} MB` 
+      : `${(res0.folder_size / 1024).toFixed(2)} KB`;
+      
+    modalSize.innerText = `Size: ${formattedSize}`;
+  }
 }
 
 function closeModal(e) {

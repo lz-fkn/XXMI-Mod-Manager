@@ -1,4 +1,5 @@
 //go:build windows && amd64
+
 package xxmi
 
 import (
@@ -20,8 +21,8 @@ type Config struct {
 func GetGameFilepath(loaderName string) (string, string, error) {
 	configPath, err := filepath.Abs(filepath.Join("..", "XXMI Launcher Config.json"))
 	if err != nil {
-        return "", "", fmt.Errorf("could not find config file: %w", err)
-    }
+		return "", "", fmt.Errorf("could not find config file: %w", err)
+	}
 
 	data, err := os.ReadFile(configPath)
 	if err != nil {
@@ -51,10 +52,10 @@ func GetGameFilepath(loaderName string) (string, string, error) {
 }
 
 func GetLauncherFilepath() (string, error) {
-    launcherPath, err := filepath.Abs(filepath.Join("..", "Resources", "Bin", "XXMI Launcher.exe"))
-    if err != nil {
-        return "", err
-    }
+	launcherPath, err := filepath.Abs(filepath.Join("..", "Resources", "Bin", "XXMI Launcher.exe"))
+	if err != nil {
+		return "", err
+	}
 
-    return launcherPath, nil
+	return launcherPath, nil
 }
