@@ -1,4 +1,5 @@
 //go:build windows && amd64
+
 package main
 
 import (
@@ -44,8 +45,8 @@ func main() {
 			WindowIsTranslucent:  false,
 			Theme:                windows.Dark,
 		},
-		Logger:             nil,
-		LogLevel:           logger.ERROR,
+		Logger:   nil,
+		LogLevel: logger.ERROR,
 	})
 
 	if err != nil {

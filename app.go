@@ -1,38 +1,40 @@
 //go:build windows && amd64
+
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
+	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"image"
+	_ "image/gif"
 	"image/jpeg"
-	_ "image/png" 
-	_ "image/gif" 
+	_ "image/png"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
-	"crypto/md5"
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
-	"io"
-	"net/http"
 	"time"
 
 	"github.com/google/uuid"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/mholt/archiver/v3"
 	"github.com/nfnt/resize"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
-	"github.com/mholt/archiver/v3"
 
-	"xxmimm/internal/xxmi"
 	"xxmimm/internal/gamebanana"
+	"xxmimm/internal/xxmi"
 )
 
 type QuickModFile struct {
@@ -51,12 +53,12 @@ type QuickModInfo struct {
 	Files       []QuickModFile `json:"files"`
 }
 
-
 type App struct {
-	ctx  context.Context
-	db   *sql.DB
-	root string
+	ctx       context.Context
+	db        *sql.DB
+	root      string
 	spoofName string
+	status    int32
 }
 
 type Mod struct {
@@ -71,7 +73,7 @@ type Mod struct {
 }
 
 func NewApp() *App {
-	return &App{root: "XXMIMM"}
+	return &App{root: "XXMIMM", status: -999}
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -79,7 +81,9 @@ func (a *App) startup(ctx context.Context) {
 	os.MkdirAll(a.root, 0755)
 	var err error
 	a.db, err = sql.Open("sqlite3", filepath.Join(a.root, "mods.db"))
-	if err != nil { panic(err) }
+	if err != nil {
+		panic(err)
+	}
 
 	a.db.Exec(`CREATE TABLE IF NOT EXISTS mods (
 		uuid TEXT PRIMARY KEY, name TEXT, description TEXT, 
@@ -89,7 +93,9 @@ func (a *App) startup(ctx context.Context) {
 
 func (a *App) SelectFolder() string {
 	res, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Select Mod Folder"})
-	if err != nil { return "" }
+	if err != nil {
+		return ""
+	}
 	return res
 }
 
@@ -123,40 +129,42 @@ func (a *App) GetMods(loader string) []Mod {
 }
 
 func (a *App) AddMod(name, desc, cmd, srcPath, previewB64, sourceURL, loader string) string {
-    fmt.Printf("[AddMod] previewB64/path received: %s\n", previewB64)
-    
-    if name == "" || srcPath == ""  { return "Missing Required Info" }
-    
-    id := uuid.New().String()
-    dest := filepath.Join(a.root, id)
-    os.MkdirAll(dest, 0755)
+	fmt.Printf("[AddMod] previewB64/path received: %s\n", previewB64)
 
-    copyCmd := exec.Command("robocopy", srcPath, dest, "/E", "/MT", "/R:0", "/W:0")
-    copyCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-    
-    err := copyCmd.Run()
-    if err != nil {
-        if exitError, ok := err.(*exec.ExitError); ok {
-            if exitError.ExitCode() >= 8 {
-                return "Robocopy failed with exit code: " + strconv.Itoa(exitError.ExitCode())
-            }
-        } else {
-            return "Failed to run robocopy: " + err.Error()
-        }
-    }
-    
-    var imgBytes []byte
+	if name == "" || srcPath == "" {
+		return "Missing Required Info"
+	}
+
+	id := uuid.New().String()
+	dest := filepath.Join(a.root, id)
+	os.MkdirAll(dest, 0755)
+
+	copyCmd := exec.Command("robocopy", srcPath, dest, "/E", "/MT", "/R:0", "/W:0")
+	copyCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+
+	err := copyCmd.Run()
+	if err != nil {
+		if exitError, ok := err.(*exec.ExitError); ok {
+			if exitError.ExitCode() >= 8 {
+				return "Robocopy failed with exit code: " + strconv.Itoa(exitError.ExitCode())
+			}
+		} else {
+			return "Failed to run robocopy: " + err.Error()
+		}
+	}
+
+	var imgBytes []byte
 
 	if strings.Contains(previewB64, ",") {
 		fmt.Printf("[AddMod] Processing as base64 data URL\n")
 		raw := previewB64[strings.Index(previewB64, ",")+1:]
 		unprocBytes, _ := base64.StdEncoding.DecodeString(raw)
-		
+
 		img, _, err := image.Decode(bytes.NewReader(unprocBytes))
 		if err == nil {
 			bounds := img.Bounds()
 			w, h := bounds.Dx(), bounds.Dy()
-			
+
 			var newW, newH int
 			if w > h {
 				newW = 512
@@ -167,7 +175,7 @@ func (a *App) AddMod(name, desc, cmd, srcPath, previewB64, sourceURL, loader str
 			}
 
 			resizedImg := resize.Resize(uint(newW), uint(newH), img, resize.Lanczos3)
-			
+
 			buf := new(bytes.Buffer)
 			jpeg.Encode(buf, resizedImg, &jpeg.Options{Quality: 85})
 			imgBytes = buf.Bytes()
@@ -184,7 +192,7 @@ func (a *App) AddMod(name, desc, cmd, srcPath, previewB64, sourceURL, loader str
 			} else {
 				bounds := img.Bounds()
 				w, h := bounds.Dx(), bounds.Dy()
-				
+
 				var newW, newH int
 				if w > h {
 					newW = 512
@@ -195,7 +203,7 @@ func (a *App) AddMod(name, desc, cmd, srcPath, previewB64, sourceURL, loader str
 				}
 
 				resizedImg := resize.Resize(uint(newW), uint(newH), img, resize.Lanczos3)
-				
+
 				buf := new(bytes.Buffer)
 				jpeg.Encode(buf, resizedImg, &jpeg.Options{Quality: 85})
 				imgBytes = buf.Bytes()
@@ -204,13 +212,17 @@ func (a *App) AddMod(name, desc, cmd, srcPath, previewB64, sourceURL, loader str
 		}
 	}
 
-    _, err = a.db.Exec("INSERT INTO mods VALUES (?,?,?,?,?,?,?,0)", id, name, desc, sourceURL, imgBytes, loader, cmd)
-    if err != nil { return err.Error() }
-    return "Success"
+	_, err = a.db.Exec("INSERT INTO mods VALUES (?,?,?,?,?,?,?,0)", id, name, desc, sourceURL, imgBytes, loader, cmd)
+	if err != nil {
+		return err.Error()
+	}
+	return "Success"
 }
 
 func (a *App) UpdateMod(uuid, name, desc, cmd, previewB64, sourceURL string) string {
-	if uuid == "" || name == "" { return "Missing Required Info" }
+	if uuid == "" || name == "" {
+		return "Missing Required Info"
+	}
 
 	query := "UPDATE mods SET name=?, description=?, install_cmd=?, source_url=?"
 	args := []interface{}{name, desc, cmd, sourceURL}
@@ -246,7 +258,9 @@ func (a *App) UpdateMod(uuid, name, desc, cmd, previewB64, sourceURL string) str
 	args = append(args, uuid)
 
 	_, err := a.db.Exec(query, args...)
-	if err != nil { return err.Error() }
+	if err != nil {
+		return err.Error()
+	}
 	return "Success"
 }
 
@@ -255,19 +269,21 @@ func (a *App) SaveChanges(states map[string]bool) {
 		var cmdStr string
 		var modName string
 		a.db.QueryRow("SELECT name, install_cmd FROM mods WHERE uuid = ?", id).Scan(&modName, &cmdStr)
-		
+
 		modDir, _ := filepath.Abs(filepath.Join(a.root, id))
 		safeModName := a.sanitizePath(modName)
 		lines := strings.Split(cmdStr, ";")
 
 		for _, line := range lines {
 			line = strings.TrimSpace(line)
-			if line == "" { continue }
+			if line == "" {
+				continue
+			}
 
 			if strings.HasPrefix(strings.ToLower(line), "link folder to ") {
 				targetDir := strings.TrimSpace(line[15:])
 				fullTarget, _ := filepath.Abs(filepath.Join(targetDir, safeModName))
-				
+
 				if active {
 					a.mklink(modDir, fullTarget)
 				} else {
@@ -279,12 +295,12 @@ func (a *App) SaveChanges(states map[string]bool) {
 			if strings.HasPrefix(strings.ToLower(line), "link files to ") {
 				targetDir := strings.TrimSpace(line[14:])
 				fullTargetDir, _ := filepath.Abs(targetDir)
-				
+
 				entries, _ := os.ReadDir(modDir)
 				for _, e := range entries {
 					srcFile := filepath.Join(modDir, e.Name())
 					dstFile := filepath.Join(fullTargetDir, e.Name())
-					
+
 					if active {
 						a.mklink(srcFile, dstFile)
 					} else {
@@ -296,7 +312,9 @@ func (a *App) SaveChanges(states map[string]bool) {
 		}
 
 		status := 0
-		if active { status = 1 }
+		if active {
+			status = 1
+		}
 		a.db.Exec("UPDATE mods SET installed = ? WHERE uuid = ?", status, id)
 	}
 }
@@ -351,9 +369,13 @@ func (a *App) mklink(src, dst string) error {
 
 func (a *App) DeleteMod(id string) string {
 	_, err := a.db.Exec("DELETE FROM mods WHERE uuid = ?", id)
-	if err != nil { return err.Error() }
+	if err != nil {
+		return err.Error()
+	}
 	err = os.RemoveAll(filepath.Join(a.root, id))
-	if err != nil { return err.Error() }
+	if err != nil {
+		return err.Error()
+	}
 	return "Success"
 }
 
@@ -413,13 +435,16 @@ func (a *App) OpenModFolder(uuid string) string {
 }
 
 func (a *App) FetchQuickModInfo(url string) string {
+	atomic.StoreInt32(&a.status, -1)
+	defer atomic.StoreInt32(&a.status, -999)
+
 	data, errStr := gamebanana.FetchModInfo(url)
 	if errStr != "" {
 		return errStr
 	}
-	
+
 	var modData gamebanana.ModData
-	
+
 	if ptr, ok := data.(*gamebanana.ModData); ok {
 		modData = *ptr
 	} else if val, ok := data.(gamebanana.ModData); ok {
@@ -427,11 +452,11 @@ func (a *App) FetchQuickModInfo(url string) string {
 	} else {
 		return fmt.Sprintf("[quickimport] invalid data type: %T", data)
 	}
-	
+
 	if len(modData.Files) == 0 {
 		return fmt.Sprintf("[debug] Type: %T, Name: %s, Files count: %d, Raw files: %+v", data, modData.Name, len(modData.Files), modData.Files)
 	}
-	
+
 	files := make([]QuickModFile, 0, len(modData.Files))
 	for _, f := range modData.Files {
 		files = append(files, QuickModFile{
@@ -443,45 +468,70 @@ func (a *App) FetchQuickModInfo(url string) string {
 			DirectURL:   f.DirectURL,
 		})
 	}
-	
+
 	info := QuickModInfo{
 		Name:        modData.Name,
 		Description: modData.Description,
 		ImageURL:    modData.ImageURL,
 		Files:       files,
 	}
-	
+
 	jsonBytes, err := json.Marshal(info)
 	if err != nil {
 		return fmt.Sprintf("[quickimport] json marshal error: %v", err)
 	}
-	
+
 	return string(jsonBytes)
 }
 
+type progressProxy struct {
+	io.Writer
+	total    int64
+	download int64
+	app      *App
+}
+
+func (pp *progressProxy) Write(p []byte) (int, error) {
+	n, err := pp.Writer.Write(p)
+	if n > 0 {
+		pp.download += int64(n)
+		if pp.total > 0 {
+			percentage := int32((float64(pp.download) / float64(pp.total)) * 100)
+			if percentage > 100 {
+				percentage = 100
+			}
+			atomic.StoreInt32(&pp.app.status, percentage)
+		}
+	}
+	return n, err
+}
+
 func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5hash, imageURL, modName, modDesc, sourceURL string) string {
+	atomic.StoreInt32(&a.status, 0)
+	defer atomic.StoreInt32(&a.status, -999)
+
 	result := map[string]string{
 		"name":        modName,
 		"description": modDesc,
 		"source_url":  sourceURL,
 	}
-	
+
 	randBytes := make([]byte, 4)
 	rand.Read(randBytes)
 	hexStr := hex.EncodeToString(randBytes)
-	
+
 	downloadDir := filepath.Join(os.TempDir(), fmt.Sprintf("xxmimmD-%s", hexStr))
 	extractDir := filepath.Join(os.TempDir(), fmt.Sprintf("xxmimmE-%s", hexStr))
-	
+
 	os.MkdirAll(downloadDir, 0755)
 	os.MkdirAll(extractDir, 0755)
-	
+
 	fileName := filepath.Base(directURL)
 	if fileName == "" || fileName == "." {
 		fileName = "modfile.zip"
 	}
 	fileName = strings.Split(fileName, "?")[0]
-	
+
 	client := &http.Client{Timeout: 5 * time.Minute}
 	resp, err := client.Get(directURL)
 	if err != nil {
@@ -489,38 +539,39 @@ func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5ha
 		return fmt.Sprintf("[download] failed: %v", err)
 	}
 	defer resp.Body.Close()
-	
+
 	if resp.StatusCode != http.StatusOK {
 		os.RemoveAll(downloadDir)
 		return fmt.Sprintf("[download] server returned status: %d", resp.StatusCode)
 	}
-	
+
 	filePath := filepath.Join(downloadDir, fileName)
 	out, err := os.Create(filePath)
 	if err != nil {
 		os.RemoveAll(downloadDir)
 		return fmt.Sprintf("[download] create file failed: %v", err)
 	}
-	
-	written, err := io.Copy(out, resp.Body)
+
+	proxy := &progressProxy{Writer: out, total: size, app: a}
+	written, err := io.Copy(proxy, resp.Body)
 	out.Close()
 	if err != nil {
 		os.RemoveAll(downloadDir)
 		return fmt.Sprintf("[download] write failed: %v", err)
 	}
-	
+
 	if written != size {
 		os.RemoveAll(downloadDir)
 		return fmt.Sprintf("[verify] size mismatch: got %d bytes, expected %d", written, size)
 	}
-	
+
 	if md5hash != "" {
 		file, err := os.Open(filePath)
 		if err != nil {
 			os.RemoveAll(downloadDir)
 			return fmt.Sprintf("[verify] open for hash failed: %v", err)
 		}
-		
+
 		hasher := md5.New()
 		if _, err := io.Copy(hasher, file); err != nil {
 			file.Close()
@@ -528,20 +579,21 @@ func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5ha
 			return fmt.Sprintf("[verify] hash computation failed: %v", err)
 		}
 		file.Close()
-		
+
 		computedHash := hex.EncodeToString(hasher.Sum(nil))
 		if computedHash != md5hash {
 			os.RemoveAll(downloadDir)
 			return fmt.Sprintf("[verify] hash mismatch: got %s, expected %s", computedHash, md5hash)
 		}
 	}
-	
+
+	atomic.StoreInt32(&a.status, 999)
 	if err := archiver.Unarchive(filePath, extractDir); err != nil {
 		os.RemoveAll(downloadDir)
 		os.RemoveAll(extractDir)
 		return fmt.Sprintf("[extract] failed (not a valid archive?): %v", err)
 	}
-	
+
 	result["extract_path"] = extractDir
 	result["temp_download_dir"] = downloadDir
 
@@ -564,12 +616,12 @@ func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5ha
 			imgResp.Body.Close()
 		}
 	}
-	
+
 	jsonBytes, err := json.Marshal(result)
 	if err != nil {
 		return fmt.Sprintf("[quickimport] result marshal error: %v", err)
 	}
-	
+
 	return string(jsonBytes)
 }
 
@@ -577,4 +629,8 @@ func (a *App) CleanupTempDirs(dirs []string) {
 	for _, dir := range dirs {
 		os.RemoveAll(dir)
 	}
+}
+
+func (a *App) QMIStatus() int {
+	return int(atomic.LoadInt32(&a.status))
 }
