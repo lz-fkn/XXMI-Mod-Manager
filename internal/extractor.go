@@ -1,175 +1,57 @@
 package internal
 
 import (
-	"archive/zip"
+	_ "embed"
 	"fmt"
-	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
-
-	"github.com/bodgit/sevenzip"
-	"github.com/nwaples/rardecode/v2"
+	"syscall"
 )
+
+//go:embed 7z.exe
+var sevenZipExe []byte
+
+//go:embed 7z.dll
+var sevenZipDll []byte
 
 func Extract(src, dst string) error {
 	ext := strings.ToLower(filepath.Ext(src))
 
 	switch ext {
-	case ".zip":
-		return extractZip(src, dst)
-
-	case ".rar":
-		return extractRAR(src, dst)
-
-	case ".7z":
-		return extract7z(src, dst)
-
+	case ".zip", ".7z", ".rar":
+		return extractWithFull7z(src, dst)
 	default:
 		return fmt.Errorf("unsupported archive format: %s", ext)
 	}
 }
 
-func extractZip(src, dst string) error {
-	r, err := zip.OpenReader(src)
+func extractWithFull7z(src, dst string) error {
+	tmpDir, err := os.MkdirTemp("", "7z-full-extract-*")
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create temp dir: %w", err)
 	}
-	defer r.Close()
+	defer os.RemoveAll(tmpDir)
 
-	for _, f := range r.File {
-		path := filepath.Join(dst, f.Name)
-
-		if !strings.HasPrefix(
-			filepath.Clean(path),
-			filepath.Clean(dst)+string(os.PathSeparator),
-		) {
-			return fmt.Errorf("zip slip: %s", f.Name)
-		}
-
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(path, 0755); err != nil {
-				return err
-			}
-			continue
-		}
-
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
-		}
-
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-
-		out, err := os.Create(path)
-		if err != nil {
-			rc.Close()
-			return err
-		}
-
-		_, copyErr := io.Copy(out, rc)
-
-		out.Close()
-		rc.Close()
-
-		if copyErr != nil {
-			return copyErr
-		}
+	dllPath := filepath.Join(tmpDir, "7z.dll")
+	if err := os.WriteFile(dllPath, sevenZipDll, 0644); err != nil {
+		return fmt.Errorf("failed to write embedded 7z.dll: %w", err)
 	}
 
-	return nil
-}
-
-func extractRAR(src, dst string) error {
-	f, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	r, err := rardecode.NewReader(f)
-	if err != nil {
-		return err
+	exePath := filepath.Join(tmpDir, "7z.exe")
+	if err := os.WriteFile(exePath, sevenZipExe, 0755); err != nil {
+		return fmt.Errorf("failed to write embedded 7z.exe: %w", err)
 	}
 
-	for {
-		h, err := r.Next()
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-
-		path := filepath.Join(dst, h.Name)
-
-		if h.IsDir {
-			if err := os.MkdirAll(path, 0755); err != nil {
-				return err
-			}
-			continue
-		}
-
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
-		}
-
-		out, err := os.Create(path)
-		if err != nil {
-			return err
-		}
-
-		_, copyErr := io.Copy(out, r)
-		out.Close()
-
-		if copyErr != nil {
-			return copyErr
-		}
+	cmd := exec.Command(exePath, "x", src, "-o"+dst, "-y")
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
 	}
-}
 
-func extract7z(src, dst string) error {
-	r, err := sevenzip.OpenReader(src)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-
-	for _, f := range r.File {
-		path := filepath.Join(dst, f.Name)
-
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(path, 0755); err != nil {
-				return err
-			}
-			continue
-		}
-
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
-		}
-
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-
-		out, err := os.Create(path)
-		if err != nil {
-			rc.Close()
-			return err
-		}
-
-		_, copyErr := io.Copy(out, rc)
-
-		out.Close()
-		rc.Close()
-
-		if copyErr != nil {
-			return copyErr
-		}
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("7z extraction failed: %v, output: %s", err, string(output))
 	}
 
 	return nil
