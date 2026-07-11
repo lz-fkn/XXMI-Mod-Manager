@@ -177,13 +177,17 @@ function renderList() {
       ? `<span class="mod-link" onclick="window.go.main.App.OpenBrowser('${m.source_url}')">${m.name} ↗</span>`
       : m.name;
 
+    const displayDesc = (m.description || "")
+      .replace(/!\[.*?\]\((.*?)\)/g, "[Image]")
+      .replace(/<img[^>]*>/gi, "[Image]");
+
     card.innerHTML = `
             <img class="mod-img" src="${
       m.preview || ""
     }" onclick="openImgModal('${m.preview || ""}')" style="cursor: zoom-in;">
             <div class="mod-details">
                 <div class="mod-name">${nameHTML}</div>
-                <div class="mod-desc">${m.description}</div>
+                <div class="mod-desc">${displayDesc}</div>
             </div>
             <div class="mod-actions">
                 <input type="checkbox" class="mod-chk" data-id="${m.uuid}" ${
@@ -195,6 +199,33 @@ function renderList() {
             </div>
         `;
     container.appendChild(card);
+  });
+
+  if (!window.hasInjectedCardStyles && document.styleSheets.length > 0) {
+    const sheet = document.styleSheets[0];
+    sheet.insertRule(
+      ".mod-desc a { color: #007acc; text-decoration: none; font-weight: 500; transition: all 0.2s ease; border-bottom: 1px solid rgba(0, 122, 204, 0); padding: 0 2px; }",
+      sheet.cssRules.length,
+    );
+    sheet.insertRule(
+      ".mod-desc a:hover { color: #4db8ff; background: rgba(0, 122, 204, 0.1); border-bottom: 1px solid #4db8ff; border-radius: 2px; }",
+      sheet.cssRules.length,
+    );
+    sheet.insertRule(
+      '.mod-desc a::after { content: " ↗"; font-size: 0.8em; opacity: 0.6; }',
+      sheet.cssRules.length,
+    );
+    window.hasInjectedCardStyles = true;
+  }
+
+  container.querySelectorAll(".mod-desc a").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      const url = link.getAttribute("href");
+      if (url) {
+        window.go.main.App.OpenBrowser(url);
+      }
+    });
   });
 
   if (displayMods.length === 0 && loadedModsCache.length > 0) {
@@ -246,8 +277,14 @@ async function openModal(uuid) {
     };
   }
 
-  if (modalDate) modalDate.innerHTML = `Date: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
-  if (modalSize) modalSize.innerHTML = `Size: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
+  if (modalDate) {
+    modalDate.innerHTML =
+      `Date: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
+  }
+  if (modalSize) {
+    modalSize.innerHTML =
+      `Size: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
+  }
 
   modalDesc.innerHTML = marked.parse(mod.description);
 
@@ -277,10 +314,10 @@ async function openModal(uuid) {
   }
 
   if (modalSize) {
-    const formattedSize = res0.folder_size > 1024 * 1024 
-      ? `${(res0.folder_size / (1024 * 1024)).toFixed(2)} MB` 
+    const formattedSize = res0.folder_size > 1024 * 1024
+      ? `${(res0.folder_size / (1024 * 1024)).toFixed(2)} MB`
       : `${(res0.folder_size / 1024).toFixed(2)} KB`;
-      
+
     modalSize.innerText = `Size: ${formattedSize}`;
   }
 }
