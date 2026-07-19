@@ -254,16 +254,28 @@ function showToast(message, isError = 0) {
   }, displayDuration);
 }
 
+// Update the openModal function to handle the new image element
 async function openModal(uuid) {
   const mod = loadedModsCache.find((m) => m.uuid === uuid);
   if (!mod) return;
 
+  const modalImg = document.getElementById("modal-img");
   const modalDesc = document.getElementById("modal-desc");
   const modalUuid = document.getElementById("modal-uuid");
   const modalDate = document.getElementById("modal-date");
   const modalSize = document.getElementById("modal-size");
 
   document.getElementById("modal-title").innerText = mod.name;
+
+  if (modalImg) {
+    if (mod.preview) {
+      modalImg.src = mod.preview;
+      modalImg.style.display = "block";
+    } else {
+      modalImg.style.display = "none";
+      modalImg.src = "";
+    }
+  }
 
   if (modalUuid) {
     modalUuid.innerText = `ID: ${mod.uuid}`;
@@ -583,14 +595,12 @@ async function updateQuickModStatus() {
     const status = await window.go.main.App.QMIStatus();
 
     if (status === -999) {
-      // Idle State
       btn.innerText = "Quick Mod Import";
       btn.disabled = false;
       btn.style.pointerEvents = "auto";
       btn.classList.remove("qmi-blinking", "qmi-downloading");
       btn.style.setProperty("--progress", "0%");
     } else {
-      // Processing State
       btn.disabled = true;
       btn.style.pointerEvents = "none";
 
@@ -608,8 +618,6 @@ async function updateQuickModStatus() {
         btn.innerText = `QMI (${status}%)`;
         btn.classList.remove("qmi-blinking");
         btn.classList.add("qmi-downloading");
-
-        // Pass the raw percentage over to the CSS custom property layout
         btn.style.setProperty("--progress", `${status}%`);
       }
     }
@@ -648,7 +656,6 @@ function the() {
 }
 
 async function quickModImport() {
-  // Block any execution if the status indicates it is active
   const status = await window.go.main.App.QMIStatus();
   if (status !== -999) return;
 

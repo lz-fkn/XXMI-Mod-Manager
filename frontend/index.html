@@ -205,21 +205,19 @@
     <div id="desc-modal" class="modal-overlay" onclick="closeModal(event)">
       <div class="modal-box">
         <h3 id="modal-title">Mod Name</h3>
-        <div
-          id="modal-uuid"
-          class="modal-little-text"
-        >
+
+        <div class="modal-meta-row">
+          <img id="modal-img" src="" style="display: none">
+
+          <div class="modal-meta-text">
+            <div id="modal-uuid" class="modal-little-text"></div>
+            <div id="modal-date" class="modal-little-text"></div>
+            <div id="modal-size" class="modal-little-text"></div>
+          </div>
         </div>
-        <div
-          id="modal-date"
-          class="modal-little-text"
-        >
-        </div>
-        <div
-          id="modal-size"
-          class="modal-little-text"
-        >
-        </div>
+
+        <hr class="modal-divider">
+
         <div id="modal-desc" class="modal-text"></div>
         <button
           class="btn-sec"

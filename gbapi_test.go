@@ -2,33 +2,44 @@ package main
 
 import (
 	"testing"
-	
+
 	"xxmimm/internal/gamebanana"
 )
 
-// test with go test gbapi_test.go
+// test with go test -v gbapi_test.go
 
-func TestGbApi(test *testing.T) {
-	correctUrl := "https://gamebanana.com/mods/580958"
-	incorrectUrl := "https://gamebanana.com/mods/581336"
+const (
+	correctUrl   = "https://gamebanana.com/mods/580958"
+	incorrectUrl = "https://gamebanana.com/mods/581336"
+	nonGbUrl     = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
 	// might change, but unlikely, given how old the mod is.
-	expectedName := "Pulchra Mask-less"
-	expectedFilename := "pulchra_mask-less_c9df9.7z"
-	expectedMD5 := "646e00bcd757270ff4a06bc4d24ff810"
-	expectedSize := int64(825)
+	expectedName     = "Pulchra Mask-less"
+	expectedFilename = "pulchra_mask-less_c9df9.7z"
+	expectedMD5      = "646e00bcd757270ff4a06bc4d24ff810"
+	expectedSize     = int64(825)
+)
 
-	// ========================================
-	
-	// correct mod test
+// non gamebanana url test
+func TestNonGbUrl(test *testing.T) {
+	_, errStr := gamebanana.FetchModInfo(nonGbUrl)
+
+	if errStr != "[gbapi] not a mod url" {
+		test.Fatalf("what the hell just happened... : %s", errStr)
+	}
+
+}
+
+// correct mod test
+func TestCorrectUrl(test *testing.T) {
 	data, errStr := gamebanana.FetchModInfo(correctUrl)
-	
+
 	if errStr != "" {
 		test.Fatalf("GbApi Error: %s", errStr)
 	}
 
 	mod := data.(gamebanana.ModData)
-	
+
 	if mod.Name != expectedName {
 		test.Errorf("Expected name: %s, got: %s", expectedName, mod.Name)
 	}
@@ -44,18 +55,18 @@ func TestGbApi(test *testing.T) {
 	if mod.Files[0].Size != expectedSize {
 		test.Errorf("Expected size: %d, got: %d", expectedSize, mod.Files[0].Size)
 	}
+}
 
-	// ========================================
-
-	// incorrect mod test
-	data, errStr = gamebanana.FetchModInfo(incorrectUrl)
+// incorrect mod test (stupid and unrealistic one)
+func TestIncorrectUrl(test *testing.T) {
+	data, errStr := gamebanana.FetchModInfo(incorrectUrl)
 
 	if errStr != "" {
 		test.Fatalf("GbApi Error: %s", errStr)
 	}
 
-	mod = data.(gamebanana.ModData)
-	
+	mod := data.(gamebanana.ModData)
+
 	if mod.Name == expectedName {
 		test.Errorf("Unexpected name: %s", mod.Name)
 	}
