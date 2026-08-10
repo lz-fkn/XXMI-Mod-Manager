@@ -346,15 +346,10 @@ func handleURLImport(rawURL string) {
 					statusLbl.SetText("Adding mod...")
 				})
 
-				cmdStr := fmt.Sprintf(
-					"link folder to %s",
-					matchedGame.Loader,
-				)
-
 				addRes := app.AddMod(
 					extRes.Name,
 					extRes.Description,
-					cmdStr,
+					"link folder to Mods;",
 					extRes.ExtractPath,
 					extRes.PreviewPath,
 					extRes.SourceURL,
