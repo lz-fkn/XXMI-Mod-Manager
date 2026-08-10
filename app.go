@@ -37,41 +37,6 @@ import (
 	"xxmimm/internal/xxmi"
 )
 
-type QuickModFile struct {
-	ID          int    `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Size        int64  `json:"size"`
-	MD5         string `json:"md5"`
-	DirectURL   string `json:"direct_url"`
-}
-
-type QuickModInfo struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	ImageURL    string         `json:"image_url"`
-	Files       []QuickModFile `json:"files"`
-}
-
-type App struct {
-	ctx       context.Context
-	db        *sql.DB
-	root      string
-	spoofName string
-	status    int32
-}
-
-type Mod struct {
-	UUID        string `json:"uuid"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	SourceURL   string `json:"source_url"`
-	Preview     string `json:"preview"`
-	Loader      string `json:"loader"`
-	InstallCmd  string `json:"install_cmd"`
-	Installed   bool   `json:"installed"`
-}
-
 func NewApp() *App {
 	return &App{root: "XXMIMM", status: -999}
 }
@@ -434,11 +399,11 @@ func (a *App) OpenModFolder(uuid string) string {
 	return "Success"
 }
 
-func (a *App) FetchQuickModInfo(url string) string {
+func (a *App) FetchQuickModInfo(url string, loader string) string {
 	atomic.StoreInt32(&a.status, -1)
 	defer atomic.StoreInt32(&a.status, -999)
 
-	data, errStr := gamebanana.FetchModInfo(url)
+	data, errStr := gamebanana.FetchModInfo(url, loader)
 	if errStr != "" {
 		return errStr
 	}
@@ -482,13 +447,6 @@ func (a *App) FetchQuickModInfo(url string) string {
 	}
 
 	return string(jsonBytes)
-}
-
-type progressProxy struct {
-	io.Writer
-	total    int64
-	download int64
-	app      *App
 }
 
 func (pp *progressProxy) Write(p []byte) (int, error) {
@@ -633,12 +591,6 @@ func (a *App) CleanupTempDirs(dirs []string) {
 
 func (a *App) QMIStatus() int {
 	return int(atomic.LoadInt32(&a.status))
-}
-
-type ModDirInfoResult struct {
-	Status     string `json:"status"`
-	LastEdited string `json:"last_edited"`
-	FolderSize int64  `json:"folder_size"`
 }
 
 func (a *App) GetModDirInfo(uuid string) ModDirInfoResult {

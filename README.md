@@ -24,9 +24,12 @@ wails build
 
 ### install
 
-simply put xxmimm.exe in the root folder of your xxmi loader, for example, in
-`C:\Users\User\AppData\Roaming\XXMI Launcher\ZZMI` in case of ZZMI.
-if you don't want to (or can't) build yourself, [download the binary here](https://github.com/lz-fkn/XXMI-Mod-Manager/releases/latest) (releases tab might be glitchy and showing older version above newer ones)
+simply put xxmimm.exe in the root folder of your xxmi launcher, for example, in
+`C:\Users\User\AppData\Roaming\XXMI Launcher`, then run it once so it registers the url schema.
+
+if you don't want to (or can't) build yourself, [download the binary here](https://github.com/lz-fkn/XXMI-Mod-Manager/releases/latest) (releases tab might be glitchy and showing older version above newer ones).
+
+then, for comfort, i recommend you to install [this helper script for gamebanana](https://raw.githubusercontent.com/lz-fkn/XXMI-Mod-Manager/refs/heads/main/gb_quick_import_button.user.js) (you need [tampermonkey](https://www.tampermonkey.net/) for that)
 
 ---
 

@@ -666,7 +666,10 @@ async function quickModImport() {
   showToast("Fetching mod info...", 0);
 
   try {
-    const res = await window.go.main.App.FetchQuickModInfo(quickModSourceURL);
+    const res = await window.go.main.App.FetchQuickModInfo(
+      quickModSourceURL,
+      appModeFolder,
+    );
 
     if (res.startsWith("[")) {
       showToast(res, 1);
