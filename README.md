@@ -29,7 +29,7 @@ simply put xxmimm.exe in the root folder of your xxmi launcher, for example, in
 
 if you don't want to (or can't) build yourself, [download the binary here](https://github.com/lz-fkn/XXMI-Mod-Manager/releases/latest) (releases tab might be glitchy and showing older version above newer ones).
 
-then, for comfort, i recommend you to install [this helper script for gamebanana](https://raw.githubusercontent.com/lz-fkn/XXMI-Mod-Manager/refs/heads/main/gb_quick_import_button.user.js) (you need [tampermonkey](https://www.tampermonkey.net/) for that)
+then, for comfort, i recommend you to install [this helper script for gamebanana](https://raw.githubusercontent.com/lz-fkn/XXMI-Mod-Manager/refs/heads/main/gb_quick_import_button.user.js) (you'll need [tampermonkey](https://www.tampermonkey.net/) for that, or whatever equivalent you prefer to use)
 
 ---
 
@@ -54,4 +54,4 @@ then, for comfort, i recommend you to install [this helper script for gamebanana
 
 ---
 
-Elzzie. 2026, MIT License. Background images are property of their respective copyright holders (HoYoverse, Kuro Games, Gryphline).
+Elzzie. 2026, MIT License. Background images are property of their respective copyright holders (HoYoverse, Kuro Games, Gryphline). egg music: "Kitsune² - Rainbow Tylenol", HALLEY LABS.
