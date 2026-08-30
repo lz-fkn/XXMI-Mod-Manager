@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -490,17 +491,48 @@ func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5ha
 	}
 	fileName = strings.Split(fileName, "?")[0]
 
-	client := &http.Client{Timeout: 5 * time.Minute}
-	resp, err := client.Get(directURL)
-	if err != nil {
-		os.RemoveAll(downloadDir)
-		return fmt.Sprintf("[download] failed: %v", err)
-	}
-	defer resp.Body.Close()
+	client := &http.Client{Timeout: 10 * time.Minute}
 
-	if resp.StatusCode != http.StatusOK {
-		os.RemoveAll(downloadDir)
-		return fmt.Sprintf("[download] server returned status: %d", resp.StatusCode)
+	supportsRange := false
+	actualSize := size
+
+	headReq, err := http.NewRequest("HEAD", directURL, nil)
+	if err == nil {
+		headResp, err := client.Do(headReq)
+		if err == nil {
+			if headResp.Header.Get("Accept-Ranges") == "bytes" {
+				supportsRange = true
+			}
+			if actualSize <= 0 && headResp.ContentLength > 0 {
+				actualSize = headResp.ContentLength
+			}
+			headResp.Body.Close()
+		}
+	}
+
+	if !supportsRange {
+		rangeReq, err := http.NewRequest("GET", directURL, nil)
+		if err == nil {
+			rangeReq.Header.Set("Range", "bytes=0-0")
+			rangeResp, err := client.Do(rangeReq)
+			if err == nil {
+				if rangeResp.StatusCode == http.StatusPartialContent {
+					supportsRange = true
+				}
+				if actualSize <= 0 {
+					if cr := rangeResp.Header.Get("Content-Range"); cr != "" {
+						parts := strings.Split(cr, "/")
+						if len(parts) == 2 {
+							var parsed int64
+							if _, err := fmt.Sscanf(parts[1], "%d", &parsed); err == nil && parsed > 0 {
+								actualSize = parsed
+							}
+						}
+					}
+				}
+				rangeResp.Body.Close()
+			}
+		}
 	}
 
 	filePath := filepath.Join(downloadDir, fileName)
@@ -510,17 +542,213 @@ func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5ha
 		return fmt.Sprintf("[download] create file failed: %v", err)
 	}
 
-	proxy := &progressProxy{Writer: out, total: size, app: a}
-	written, err := io.Copy(proxy, resp.Body)
-	out.Close()
-	if err != nil {
-		os.RemoveAll(downloadDir)
-		return fmt.Sprintf("[download] write failed: %v", err)
+	if actualSize > 0 {
+		_ = out.Truncate(actualSize)
 	}
 
-	if written != size {
+	proxy := &progressProxy{Writer: io.Discard, total: actualSize, app: a}
+	var proxyMu sync.Mutex
+
+	reportProgress := func(n int) {
+		if n <= 0 {
+			return
+		}
+		proxyMu.Lock()
+		proxy.Write(make([]byte, n))
+		proxyMu.Unlock()
+	}
+
+	type chunk struct {
+		id    int
+		start int64
+		end   int64
+	}
+
+	const chunkSize int64 = 2 * 1024 * 1024 // 2MB
+	const maxThreads = 64
+
+	var chunks []chunk
+	if supportsRange && actualSize > 0 {
+		var offset int64 = 0
+		chunkID := 0
+		for offset < actualSize {
+			end := offset + chunkSize - 1
+			if end >= actualSize {
+				end = actualSize - 1
+			}
+			chunks = append(chunks, chunk{
+				id:    chunkID,
+				start: offset,
+				end:   end,
+			})
+			chunkID++
+			offset = end + 1
+		}
+	} else {
+		chunks = append(chunks, chunk{
+			id:    0,
+			start: 0,
+			end:   actualSize - 1,
+		})
+	}
+
+	numWorkers := maxThreads
+	if len(chunks) < numWorkers {
+		numWorkers = len(chunks)
+	}
+	if numWorkers < 1 {
+		numWorkers = 1
+	}
+
+	chunkChan := make(chan chunk, len(chunks))
+	for _, c := range chunks {
+		chunkChan <- c
+	}
+	close(chunkChan)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var downloadedTotal int64
+	var downloadErr error
+	var errOnce sync.Once
+	var wg sync.WaitGroup
+
+	for i := 0; i < numWorkers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case chk, ok := <-chunkChan:
+					if !ok {
+						return
+					}
+
+					var chunkSuccess bool
+					var lastErr string
+
+					for attempt := 0; attempt < 3; attempt++ {
+						select {
+						case <-ctx.Done():
+							return
+						default:
+						}
+
+						req, err := http.NewRequestWithContext(ctx, "GET", directURL, nil)
+						if err != nil {
+							lastErr = err.Error()
+							continue
+						}
+
+						if supportsRange && chk.end >= 0 {
+							req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", chk.start, chk.end))
+						}
+
+						resp, err := client.Do(req)
+						if err != nil {
+							lastErr = err.Error()
+							time.Sleep(time.Duration(attempt+1) * 300 * time.Millisecond)
+							continue
+						}
+
+						if supportsRange && chk.end >= 0 && resp.StatusCode != http.StatusPartialContent {
+							resp.Body.Close()
+							lastErr = fmt.Sprintf("server returned status: %d (expected 206)", resp.StatusCode)
+							time.Sleep(time.Duration(attempt+1) * 300 * time.Millisecond)
+							continue
+						} else if (!supportsRange || chk.end < 0) && resp.StatusCode != http.StatusOK {
+							resp.Body.Close()
+							lastErr = fmt.Sprintf("server returned status: %d", resp.StatusCode)
+							time.Sleep(time.Duration(attempt+1) * 300 * time.Millisecond)
+							continue
+						}
+
+						buf := make([]byte, 32*1024)
+						var currOffset int64 = chk.start
+						var chunkDownloaded int64
+						var readErr error
+
+						for {
+							n, rErr := resp.Body.Read(buf)
+							if n > 0 {
+								var wErr error
+								if supportsRange && chk.end >= 0 {
+									_, wErr = out.WriteAt(buf[:n], currOffset)
+								} else {
+									_, wErr = out.Write(buf[:n])
+								}
+
+								if wErr != nil {
+									readErr = wErr
+									break
+								}
+
+								currOffset += int64(n)
+								chunkDownloaded += int64(n)
+								atomic.AddInt64(&downloadedTotal, int64(n))
+								reportProgress(n)
+							}
+
+							if rErr != nil {
+								if rErr != io.EOF {
+									readErr = rErr
+								}
+								break
+							}
+						}
+						resp.Body.Close()
+
+						if readErr == nil {
+							expectedLen := chk.end - chk.start + 1
+							if supportsRange && chk.end >= 0 && chunkDownloaded != expectedLen {
+								atomic.AddInt64(&downloadedTotal, -chunkDownloaded)
+								lastErr = fmt.Sprintf("chunk size mismatch: got %d, expected %d", chunkDownloaded, expectedLen)
+								time.Sleep(time.Duration(attempt+1) * 300 * time.Millisecond)
+								continue
+							}
+
+							chunkSuccess = true
+							break
+						}
+
+						atomic.AddInt64(&downloadedTotal, -chunkDownloaded)
+						lastErr = readErr.Error()
+						time.Sleep(time.Duration(attempt+1) * 300 * time.Millisecond)
+					}
+
+					if !chunkSuccess {
+						errOnce.Do(func() {
+							downloadErr = fmt.Errorf("chunk download failed after 3 retries: %s", lastErr)
+							cancel()
+						})
+						return
+					}
+				}
+			}
+		}()
+	}
+
+	wg.Wait()
+	out.Close()
+
+	if downloadErr != nil {
 		os.RemoveAll(downloadDir)
-		return fmt.Sprintf("[verify] size mismatch: got %d bytes, expected %d", written, size)
+		return fmt.Sprintf("[download] write failed: %v", downloadErr)
+	}
+
+	written := atomic.LoadInt64(&downloadedTotal)
+	expectedSize := size
+	if expectedSize <= 0 {
+		expectedSize = actualSize
+	}
+
+	if expectedSize > 0 && written != expectedSize {
+		os.RemoveAll(downloadDir)
+		return fmt.Sprintf("[verify] size mismatch: got %d bytes, expected %d", written, expectedSize)
 	}
 
 	if md5hash != "" {

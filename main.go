@@ -86,28 +86,43 @@ func main() {
 
 	if args[0] == "--url" {
 		if len(args) < 2 {
-			walk.MsgBox(nil, "Error", "Missing URL parameter for --url.", walk.MsgBoxIconError)
+			walk.MsgBox(
+				nil,
+				"Error",
+				"Missing URL parameter for --url.",
+				walk.MsgBoxIconError,
+			)
 			return
 		}
 		handleURLImport(args[1])
 		return
 	}
 
-	if args[0] == "--placeholder" {
-		walk.MsgBox(nil, "Info", "Placeholder argument detected.", walk.MsgBoxIconInformation)
+	if args[0] == "--register-scheme" {
+		ensureURLSchemeRegistered()
 		return
 	}
 
 	if args[0] == "--game" {
 		if len(args) < 2 {
-			walk.MsgBox(nil, "Error", "Missing folder argument for --game.", walk.MsgBoxIconError)
+			walk.MsgBox(
+				nil,
+				"Error",
+				"Missing folder argument for --game.",
+				walk.MsgBoxIconError,
+			)
 			return
 		}
 		initApp()
 		return
 	}
 
-	walk.MsgBox(nil, "Error", fmt.Sprintf("Unknown argument: %s", args[0]), walk.MsgBoxIconError)
+	walk.MsgBox(
+		nil,
+		"Error",
+		fmt.Sprintf("Unknown argument: %s", args[0]),
+		walk.MsgBoxIconError,
+	)
 }
 
 func handleURLImport(rawURL string) {
@@ -115,6 +130,16 @@ func handleURLImport(rawURL string) {
 	u = strings.TrimSuffix(u, "/")
 
 	parts := strings.Split(u, "/")
+
+	if parts[0] == "test" {
+		walk.MsgBox(
+			nil,
+			"Success",
+			"If you see this, it means the scheme was successfully registered!",
+			walk.MsgBoxIconInformation,
+		)
+		return
+	}
 
 	if len(parts) != 4 || parts[0] != "gb_import_mod" {
 		walk.MsgBox(
@@ -248,10 +273,6 @@ func handleURLImport(rawURL string) {
 			return
 		}
 
-		/*
-		 * Find the exact file requested by the GameBanana
-		 * XXMIMM Import button.
-		 */
 		var selectedFile *QuickModFile
 
 		for i := range qInfo.Files {
@@ -413,7 +434,7 @@ func handleURLImport(rawURL string) {
 	declarative.Dialog{
 		AssignTo: &dlg,
 		Title:    "XXMI Mod Importer",
-		MinSize:  declarative.Size{
+		MinSize: declarative.Size{
 			Width:  380,
 			Height: 120,
 		},
@@ -493,7 +514,12 @@ func showLauncherMenu() {
 func runGame(folder string) {
 	exePath, err := os.Executable()
 	if err != nil {
-		walk.MsgBox(nil, "Error", "Failed to get executable path: "+err.Error(), walk.MsgBoxIconError)
+		walk.MsgBox(
+			nil,
+			"Error",
+			"Failed to get executable path: "+err.Error(),
+			walk.MsgBoxIconError,
+		)
 		return
 	}
 
@@ -506,14 +532,24 @@ func runGame(folder string) {
 	cmd.Dir = absFolder
 
 	if err := cmd.Start(); err != nil {
-		walk.MsgBox(nil, "Error", "Failed to start process: "+err.Error(), walk.MsgBoxIconError)
+		walk.MsgBox(
+			nil,
+			"Error",
+			"Failed to start process: "+err.Error(),
+			walk.MsgBoxIconError,
+		)
 	}
 }
 
 func createShortcut(gameName, folder string) {
 	exePath, err := os.Executable()
 	if err != nil {
-		walk.MsgBox(nil, "Error", "Failed to get executable path: "+err.Error(), walk.MsgBoxIconError)
+		walk.MsgBox(
+			nil,
+			"Error",
+			"Failed to get executable path: "+err.Error(),
+			walk.MsgBoxIconError,
+		)
 		return
 	}
 
@@ -533,11 +569,21 @@ func createShortcut(gameName, folder string) {
 
 	err = createLnk(shortcutPath, exePath, "--game "+folder, absFolder)
 	if err != nil {
-		walk.MsgBox(nil, "Error", "Failed to create shortcut: "+err.Error(), walk.MsgBoxIconError)
+		walk.MsgBox(
+			nil,
+			"Error",
+			"Failed to create shortcut: "+err.Error(),
+			walk.MsgBoxIconError,
+		)
 		return
 	}
 
-	walk.MsgBox(nil, "Success", "Shortcut created on Public Desktop!", walk.MsgBoxIconInformation)
+	walk.MsgBox(
+		nil,
+		"Success",
+		fmt.Sprintf("Shortcut for %s created at %s!", gameName, desktopPath),
+		walk.MsgBoxIconInformation,
+	)
 }
 
 var (
