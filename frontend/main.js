@@ -1,6 +1,7 @@
 let appModeFolder = "";
 let currentImg = "";
 let loadedModsCache = [];
+let modsById = new Map();
 let currentEditImgStr = "";
 
 let quickModTempData = null;
@@ -10,6 +11,16 @@ let quickModTempDirs = [];
 let currentBgIndex = 1;
 const maxBgImages = 9;
 const changeBgInterval = 30000;
+const PAGE_SIZE = 60;
+const previewCache = new Map();
+
+let currentDisplayMods = [];
+let renderedCount = 0;
+let renderToken = 0;
+let searchDebounce = null;
+let imageObserver = null;
+let bgIntervalId = null;
+let qmiIntervalId = null;
 
 const validFolders = ["ZZMI", "GIMI", "SRMI", "WWMI", "HIMI", "EFMI"];
 
@@ -48,18 +59,16 @@ line ----
 function rotateBackground() {
   const layer1 = document.getElementById("bg-layer-1");
   const layer2 = document.getElementById("bg-layer-2");
+  if (!layer1 || !layer2) return;
 
   const activeLayer = layer1.classList.contains("active") ? layer1 : layer2;
   const nextLayer = activeLayer === layer1 ? layer2 : layer1;
 
   currentBgIndex = (currentBgIndex % maxBgImages) + 1;
 
-  let nextImgUrl = "";
-  if (appModeFolder) {
-    nextImgUrl = `assets/images/${appModeFolder}/bg${currentBgIndex}.jpg`;
-  } else {
-    nextImgUrl = `assets/images/bg${currentBgIndex}.jpg`;
-  }
+  const nextImgUrl = appModeFolder
+    ? `assets/images/${appModeFolder}/bg${currentBgIndex}.jpg`
+    : `assets/images/bg${currentBgIndex}.jpg`;
 
   nextLayer.style.backgroundImage = `url('${nextImgUrl}')`;
 
@@ -93,6 +102,8 @@ async function pickFolder() {
 
 function loadImg() {
   const file = document.getElementById("in-img").files[0];
+  if (!file) return;
+
   const reader = new FileReader();
   reader.onloadend = () => currentImg = reader.result;
   reader.readAsDataURL(file);
@@ -100,6 +111,8 @@ function loadImg() {
 
 function loadEditImg() {
   const file = document.getElementById("edit-img").files[0];
+  if (!file) return;
+
   const reader = new FileReader();
   reader.onloadend = () => {
     currentEditImgStr = reader.result;
@@ -110,17 +123,7 @@ function loadEditImg() {
   reader.readAsDataURL(file);
 }
 
-async function loadMods() {
-  const mods = await window.go.main.App.GetMods(appModeFolder) || [];
-  loadedModsCache = mods;
-
-  renderList();
-}
-
-function renderList() {
-  const container = document.getElementById("mod-container");
-  container.innerHTML = "";
-
+function updateCounts() {
   const totalMods = loadedModsCache.length;
   const enabledMods = loadedModsCache.filter((m) => m.installed).length;
 
@@ -128,6 +131,30 @@ function renderList() {
   if (countEl) {
     countEl.innerText = `Mods: ${totalMods}, Enabled: ${enabledMods}.`;
   }
+}
+
+async function loadMods() {
+  try {
+    const mods = await window.go.main.App.GetMods() || [];
+    loadedModsCache = mods;
+    modsById = new Map(mods.map((m) => [m.uuid, m]));
+    previewCache.clear();
+    renderList();
+  } catch (err) {
+    showToast("Failed to load mods: " + err.toString(), 1);
+  }
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function renderList() {
+  const container = document.getElementById("mod-container");
+  if (!container) return;
+
+  const token = ++renderToken;
+  container.replaceChildren();
 
   const searchInput = document.getElementById("search-input");
   const sortSelect = document.getElementById("sort-select");
@@ -135,107 +162,297 @@ function renderList() {
   const query = searchInput ? searchInput.value.toLowerCase().trim() : "";
   const sortType = sortSelect ? sortSelect.value : "date";
 
-  let displayMods = loadedModsCache.filter((m) => {
-    if (!query) return true;
-    const inName = m.name.toLowerCase().includes(query);
-    const inDesc = m.description && m.description.toLowerCase().includes(query);
-    return inName || inDesc;
-  });
+  let displayMods;
 
-  displayMods.sort((a, b) => {
-    if (query) {
-      const getMatchTier = (mod) => {
-        const nameLower = mod.name.toLowerCase();
-        const descLower = mod.description ? mod.description.toLowerCase() : "";
-        const wordBoundaryRegex = new RegExp(`\\b${query}\\b`);
+  if (query) {
+    const wordBoundaryRegex = new RegExp(`\\b${escapeRegExp(query)}\\b`);
+    const tiers = new Map();
 
-        if (wordBoundaryRegex.test(nameLower)) return 1;
-        if (nameLower.includes(query)) return 2;
-        if (descLower.includes(query)) return 3;
-        return 4;
-      };
+    displayMods = loadedModsCache.filter((m) => {
+      const nameLower = (m.name || "").toLowerCase();
+      const descLower = (m.description || "").toLowerCase();
+      const inName = nameLower.includes(query);
+      const inDesc = descLower.includes(query);
 
-      const tierA = getMatchTier(a);
-      const tierB = getMatchTier(b);
+      if (!inName && !inDesc) return false;
 
-      if (tierA !== tierB) {
-        return tierA - tierB;
-      }
-    }
+      let tier = 4;
+      if (wordBoundaryRegex.test(nameLower)) tier = 1;
+      else if (inName) tier = 2;
+      else if (inDesc) tier = 3;
 
-    if (sortType === "alpha") {
-      return a.name.localeCompare(b.name);
-    }
-    return 0;
-  });
-
-  displayMods.forEach((m) => {
-    const card = document.createElement("div");
-    card.className = "mod-card";
-
-    const nameHTML = m.source_url
-      ? `<span class="mod-link" onclick="window.go.main.App.OpenBrowser('${m.source_url}')">${m.name} ↗</span>`
-      : m.name;
-
-    const displayDesc = (m.description || "")
-      .replace(/!\[.*?\]\((.*?)\)/g, "[Image]")
-      .replace(/<img[^>]*>/gi, "[Image]");
-
-    card.innerHTML = `
-            <img class="mod-img" src="${
-      m.preview || ""
-    }" onclick="openImgModal('${m.preview || ""}')" style="cursor: zoom-in;">
-            <div class="mod-details">
-                <div class="mod-name">${nameHTML}</div>
-                <div class="mod-desc">${displayDesc}</div>
-            </div>
-            <div class="mod-actions">
-                <input type="checkbox" class="mod-chk" data-id="${m.uuid}" ${
-      m.installed ? "checked" : ""
-    }>
-                <button onclick="openModal('${m.uuid}')" title="View Description" style="background:none; border:none; cursor:pointer; font-size:18px;">ℹ️</button>
-                <button onclick="openEdit('${m.uuid}')" title="Edit Mod" style="background:none; border:none; cursor:pointer; font-size:18px;">✏️</button>
-                <button onclick="del('${m.uuid}')" title="Delete Mod" style="background:none; border:none; color:#d9534f; cursor:pointer;">❌</button>
-            </div>
-        `;
-    container.appendChild(card);
-  });
-
-  if (!window.hasInjectedCardStyles && document.styleSheets.length > 0) {
-    const sheet = document.styleSheets[0];
-    sheet.insertRule(
-      ".mod-desc a { color: #007acc; text-decoration: none; font-weight: 500; transition: all 0.2s ease; border-bottom: 1px solid rgba(0, 122, 204, 0); padding: 0 2px; }",
-      sheet.cssRules.length,
-    );
-    sheet.insertRule(
-      ".mod-desc a:hover { color: #4db8ff; background: rgba(0, 122, 204, 0.1); border-bottom: 1px solid #4db8ff; border-radius: 2px; }",
-      sheet.cssRules.length,
-    );
-    sheet.insertRule(
-      '.mod-desc a::after { content: " ↗"; font-size: 0.8em; opacity: 0.6; }',
-      sheet.cssRules.length,
-    );
-    window.hasInjectedCardStyles = true;
-  }
-
-  container.querySelectorAll(".mod-desc a").forEach((link) => {
-    link.addEventListener("click", (e) => {
-      e.preventDefault();
-      const url = link.getAttribute("href");
-      if (url) {
-        window.go.main.App.OpenBrowser(url);
-      }
+      tiers.set(m.uuid, tier);
+      return true;
     });
+
+    displayMods.sort((a, b) => {
+      const tierDiff = tiers.get(a.uuid) - tiers.get(b.uuid);
+      if (tierDiff !== 0) return tierDiff;
+      return a.name.localeCompare(b.name);
+    });
+  } else {
+    displayMods = loadedModsCache.slice();
+    if (sortType === "alpha") {
+      displayMods.sort((a, b) => a.name.localeCompare(b.name));
+    }
+  }
+
+  currentDisplayMods = displayMods;
+  renderedCount = 0; 
+
+  updateCounts();
+
+  if (displayMods.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = loadedModsCache.length > 0
+      ? "No mods match your search."
+      : "No mods yet. Import one to get started.";
+    container.appendChild(empty);
+    updateSentinel();
+    return;
+  }
+
+  updateSentinel();
+  appendNextPage(token);
+}
+
+function makeIconButton(action, glyph, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "icon-btn";
+  button.dataset.action = action;
+  button.title = title;
+  button.setAttribute("aria-label", title);
+  button.textContent = glyph;
+  return button;
+}
+
+function createModCard(mod) {
+  const card = document.createElement("div");
+  card.className = "mod-card";
+  card.dataset.uuid = mod.uuid;
+  if (mod.installed) card.classList.add("enabled");
+
+  const img = document.createElement("img");
+  img.className = "mod-img";
+  img.dataset.uuid = mod.uuid;
+  img.alt = mod.name || "Mod preview";
+  img.loading = "lazy";
+  img.src = "assets/images/no_preview.jpg";
+  img.addEventListener("error", () => {
+    img.src = "assets/images/no_preview.jpg";
+  }, { once: true });
+  img.addEventListener("click", () => openImgModal(mod.uuid));
+  card.appendChild(img);
+
+  if (imageObserver) imageObserver.observe(img);
+
+  const details = document.createElement("div");
+  details.className = "mod-details";
+
+  const nameEl = document.createElement("div");
+  nameEl.className = "mod-name";
+
+  if (mod.source_url) {
+    const link = document.createElement("span");
+    link.className = "mod-link";
+    link.dataset.action = "source";
+    link.textContent = mod.name;
+    link.title = mod.source_url;
+    nameEl.appendChild(link);
+
+    const arrow = document.createElement("span");
+    arrow.className = "mod-link-arrow";
+    arrow.textContent = "↗";
+    nameEl.appendChild(arrow);
+  } else {
+    nameEl.textContent = mod.name;
+  }
+  details.appendChild(nameEl);
+
+  const desc = document.createElement("div");
+  desc.className = "mod-desc";
+  desc.textContent = (mod.description || "")
+    .replace(/!\[.*?\]\(.*?\)/g, "[Image]")
+    .replace(/<img[^>]*>/gi, "[Image]");
+  details.appendChild(desc);
+  card.appendChild(details);
+
+  const actions = document.createElement("div");
+  actions.className = "mod-actions";
+
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.className = "mod-chk";
+  checkbox.dataset.id = mod.uuid;
+  checkbox.checked = !!mod.installed;
+  checkbox.title = "Enable this mod";
+  checkbox.setAttribute("aria-label", `Enable ${mod.name}`);
+  actions.appendChild(checkbox);
+
+  actions.appendChild(makeIconButton("info", "ℹ", "View description"));
+  actions.appendChild(makeIconButton("edit", "✎", "Edit mod"));
+
+  const deleteButton = makeIconButton("delete", "×", "Delete mod");
+  deleteButton.classList.add("danger");
+  actions.appendChild(deleteButton);
+
+  card.appendChild(actions);
+  return card;
+}
+
+function updateSentinel() {
+  const sentinel = document.getElementById("list-sentinel");
+  if (!sentinel) return;
+
+  const remaining = currentDisplayMods.length - renderedCount;
+  if (remaining > 0) {
+    sentinel.style.display = "flex";
+    sentinel.textContent =
+      `Loading more… (${renderedCount}/${currentDisplayMods.length})`;
+  } else {
+    sentinel.style.display = "none";
+    sentinel.textContent = "";
+  }
+}
+
+function appendNextPage(token = renderToken) {
+  const container = document.getElementById("mod-container");
+  if (!container || renderedCount >= currentDisplayMods.length) {
+    updateSentinel();
+    return;
+  }
+
+  const slice = currentDisplayMods.slice(renderedCount, renderedCount + PAGE_SIZE);
+  const fragment = document.createDocumentFragment();
+
+  for (const mod of slice) {
+    fragment.appendChild(createModCard(mod));
+  }
+
+  container.appendChild(fragment);
+  renderedCount += slice.length;
+  updateSentinel();
+
+  requestAnimationFrame(() => {
+    if (token !== renderToken) return;
+    const sentinel = document.getElementById("list-sentinel");
+    if (
+      renderedCount < currentDisplayMods.length &&
+      sentinel &&
+      sentinel.getBoundingClientRect().top < window.innerHeight + 800
+    ) {
+      appendNextPage(token);
+    }
+  });
+}
+
+function onSearchInput() {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(renderList, 120);
+}
+
+async function getPreview(uuid) {
+  if (previewCache.has(uuid)) {
+    return previewCache.get(uuid);
+  }
+
+  const mod = modsById.get(uuid);
+  if (mod && mod.has_preview === false) {
+    previewCache.set(uuid, "");
+    return "";
+  }
+
+  try {
+    const data = await window.go.main.App.GetModPreview(uuid);
+    const src = data || "";
+    previewCache.set(uuid, src);
+    return src;
+  } catch (err) {
+    previewCache.set(uuid, "");
+    return "";
+  }
+}
+
+async function loadCardPreview(img) {
+  const src = await getPreview(img.dataset.uuid);
+  if (src) img.src = src;
+}
+
+function setupImageObserver() {
+  if (!("IntersectionObserver" in window)) return;
+
+  imageObserver = new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      loadCardPreview(entry.target);
+    }
+  }, { rootMargin: "700px 0px" });
+}
+
+function setupListObserver() {
+  const sentinel = document.getElementById("list-sentinel");
+  if (!sentinel || !("IntersectionObserver" in window)) return;
+
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      appendNextPage();
+    }
+  }, { rootMargin: "900px 0px" });
+
+  observer.observe(sentinel);
+}
+
+function setupListInteractions() {
+  const container = document.getElementById("mod-container");
+  if (!container) return;
+
+  container.addEventListener("click", async (event) => {
+    const actionEl = event.target.closest("[data-action]");
+    if (!actionEl) return;
+
+    const card = actionEl.closest(".mod-card");
+    if (!card) return;
+
+    const uuid = card.dataset.uuid;
+    const action = actionEl.dataset.action;
+
+    if (action === "source") {
+      event.preventDefault();
+      const mod = modsById.get(uuid);
+      if (mod && mod.source_url) {
+        window.go.main.App.OpenBrowser(mod.source_url);
+      }
+    } else if (action === "info") {
+      await openModal(uuid);
+    } else if (action === "edit") {
+      await openEdit(uuid);
+    } else if (action === "delete") {
+      await del(uuid);
+    }
   });
 
-  if (displayMods.length === 0 && loadedModsCache.length > 0) {
-    container.innerHTML =
-      '<div style="color:#888; text-align:center; grid-column:1/-1;">No mods found matching your search.</div>';
-  }
+  container.addEventListener("change", (event) => {
+    const checkbox = event.target.closest(".mod-chk");
+    if (!checkbox) return;
+
+    const uuid = checkbox.dataset.id;
+    const mod = modsById.get(uuid);
+    if (mod) mod.installed = checkbox.checked;
+
+    const card = checkbox.closest(".mod-card");
+    if (card) card.classList.toggle("enabled", checkbox.checked);
+
+    updateCounts();
+  });
 }
 
 function showToast(message, isError = 0) {
   const container = document.getElementById("toast-container");
+  if (!container) return;
+
   const toast = document.createElement("div");
   toast.className = "toast";
 
@@ -254,9 +471,8 @@ function showToast(message, isError = 0) {
   }, displayDuration);
 }
 
-// Update the openModal function to handle the new image element
 async function openModal(uuid) {
-  const mod = loadedModsCache.find((m) => m.uuid === uuid);
+  const mod = modsById.get(uuid);
   if (!mod) return;
 
   const modalImg = document.getElementById("modal-img");
@@ -268,8 +484,9 @@ async function openModal(uuid) {
   document.getElementById("modal-title").innerText = mod.name;
 
   if (modalImg) {
-    if (mod.preview) {
-      modalImg.src = mod.preview;
+    const preview = await getPreview(mod.uuid);
+    if (preview) {
+      modalImg.src = preview;
       modalImg.style.display = "block";
     } else {
       modalImg.style.display = "none";
@@ -298,7 +515,16 @@ async function openModal(uuid) {
       `Size: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
   }
 
-  modalDesc.innerHTML = marked.parse(mod.description);
+  let descriptionContent = mod.description || "";
+  if (mod.source_url) {
+    const match = mod.source_url.match(/^https?:\/\/gamebanana\.com\/mods\/(\d+)/i);
+    if (match) {
+      const modId = match[1];
+      descriptionContent += `\n\n---\n\n[![](https://gamebanana.com/mods/embeddables/${modId}?type=large)](https://gamebanana.com/mods/${modId})`;
+    }
+  }
+
+  modalDesc.innerHTML = marked.parse(descriptionContent);
 
   modalDesc.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", (e) => {
@@ -381,15 +607,11 @@ function closeHowToModal(e) {
 async function submit() {
   const nameEl = document.getElementById("in-name");
   const pathEl = document.getElementById("in-path");
-  const cmdEl = document.getElementById("in-cmd");
-  const loaderEl = document.getElementById("in-loader");
 
   const name = nameEl.value.trim();
   const desc = document.getElementById("in-desc").value;
   const path = pathEl.value;
-  const cmdValue = cmdEl.value;
   const url = document.getElementById("in-url").value;
-  const loader = loaderEl ? loaderEl.value : "";
 
   let hasError = false;
 
@@ -400,21 +622,16 @@ async function submit() {
   };
 
   if (!path) markError(pathEl);
-
   if (!name) markError(nameEl);
-
-  if (!cmdValue) markError(cmdEl);
 
   if (hasError) return;
 
   const res = await window.go.main.App.AddMod(
     name,
     desc,
-    cmdValue,
     path,
     currentImg,
     url,
-    loader,
   );
   if (res === "Success") {
     showToast("Mod imported successfully.", 0);
@@ -451,8 +668,8 @@ async function startGame(withMods) {
   }
 }
 
-function openEdit(uuid) {
-  const mod = loadedModsCache.find((m) => m.uuid === uuid);
+async function openEdit(uuid) {
+  const mod = modsById.get(uuid);
   if (!mod) return;
 
   currentEditImgStr = "";
@@ -461,12 +678,12 @@ function openEdit(uuid) {
   document.getElementById("edit-uuid").value = mod.uuid;
   document.getElementById("edit-name").value = mod.name;
   document.getElementById("edit-desc").value = mod.description;
-  document.getElementById("edit-cmd").value = mod.install_cmd;
   document.getElementById("edit-url").value = mod.source_url;
 
   const prev = document.getElementById("edit-img-preview");
-  if (mod.preview) {
-    prev.src = mod.preview;
+  const preview = await getPreview(mod.uuid);
+  if (preview) {
+    prev.src = preview;
     prev.style.display = "block";
   } else {
     prev.style.display = "none";
@@ -486,7 +703,6 @@ async function submitEdit() {
   const uuid = document.getElementById("edit-uuid").value;
   const name = document.getElementById("edit-name").value.trim();
   const desc = document.getElementById("edit-desc").value;
-  const cmd = document.getElementById("edit-cmd").value;
   const url = document.getElementById("edit-url").value;
 
   if (!name || !uuid) {
@@ -498,7 +714,6 @@ async function submitEdit() {
     uuid,
     name,
     desc,
-    cmd,
     currentEditImgStr,
     url,
   );
@@ -512,9 +727,11 @@ async function submitEdit() {
 }
 
 async function save() {
-  const chks = document.querySelectorAll(".mod-chk");
   const state = {};
-  chks.forEach((c) => state[c.dataset.id] = c.checked);
+  for (const mod of loadedModsCache) {
+    state[mod.uuid] = !!mod.installed;
+  }
+
   await window.go.main.App.SaveChanges(state);
   showToast("Symlinks updated.", 0);
   loadMods();
@@ -532,8 +749,10 @@ async function del(id) {
   }
 }
 
-function openImgModal(src) {
+async function openImgModal(uuid) {
+  const src = await getPreview(uuid);
   if (!src) return;
+
   document.getElementById("img-modal-content").src = src;
   document.getElementById("img-modal").classList.add("active");
 }
@@ -545,6 +764,10 @@ function closeImgModal(e) {
 }
 
 window.onload = async () => {
+  setupImageObserver();
+  setupListObserver();
+  setupListInteractions();
+
   const parentName = await window.go.main.App.GetParentFolderName();
   let titleText = "XXMI MOD MANAGER";
   if (validFolders.includes(parentName)) {
@@ -566,30 +789,25 @@ window.onload = async () => {
     }
   }
 
-  const loaderSelect = document.getElementById("in-loader");
-  if (loaderSelect && appModeFolder) {
-    loaderSelect.value = appModeFolder;
-  }
-
   loadMods();
 
   const l1 = document.getElementById("bg-layer-1");
   if (l1) {
-    let startImg = "assets/images/bg1.jpg";
-    if (appModeFolder) {
-      startImg = `assets/images/${appModeFolder}/bg1.jpg`;
-    }
+    const startImg = appModeFolder
+      ? `assets/images/${appModeFolder}/bg1.jpg`
+      : "assets/images/bg1.jpg";
 
     l1.style.backgroundImage = `url('${startImg}')`;
     l1.classList.add("active");
   }
-  setInterval(rotateBackground, changeBgInterval);
-  setInterval(updateQuickModStatus, 250);
+
+  bgIntervalId = setInterval(rotateBackground, changeBgInterval);
+  qmiIntervalId = setInterval(updateQuickModStatus, 500);
 };
 
 async function updateQuickModStatus() {
   const btn = document.getElementById("btn-quick");
-  if (!btn) return;
+  if (!btn || document.hidden) return;
 
   try {
     const status = await window.go.main.App.QMIStatus();
@@ -627,6 +845,9 @@ async function updateQuickModStatus() {
 }
 
 function the() {
+  if (bgIntervalId) clearInterval(bgIntervalId);
+  if (qmiIntervalId) clearInterval(qmiIntervalId);
+
   const audio = new Audio("assets/audio/rainbow_tylenol.m4a");
   audio.volume = 0.3;
   audio.loop = true;
@@ -699,43 +920,58 @@ function showQuickModSelector(files) {
   const modal = document.createElement("div");
   modal.id = "quickmod-modal";
   modal.className = "modal-overlay active";
-  modal.innerHTML = `
-        <div class="modal-box" style="max-width: 600px; max-height: 70vh; display: flex; flex-direction: column;">
-            <h3 style="margin-bottom: 15px;">Select File to Download</h3>
-            <div style="overflow-y: auto; flex: 1; margin-bottom: 15px;">
-                ${
-    files.map((f) => {
-      const sizeMB = (f.size / (1024 * 1024)).toFixed(2);
-      const desc = f.description
-        ? f.description.substring(0, 100) +
-          (f.description.length > 100 ? "..." : "")
-        : "No description";
-      return `
-                        <div class="quickmod-file-item" onclick='selectQuickModFile(${f.id})' style="
-                            padding: 12px; 
-                            margin: 8px 0; 
-                            background: rgba(255,255,255,0.05); 
-                            border: 1px solid rgba(255,255,255,0.1);
-                            border-radius: 4px; 
-                            cursor: pointer;
-                            transition: background 0.2s;
-                        " onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='rgba(255,255,255,0.05)'">
-                            <div style="font-weight: bold; margin-bottom: 4px;">${f.name}</div>
-                            <div style="font-size: 0.85em; color: #aaa; margin-bottom: 4px;">${desc}</div>
-                            <div style="font-size: 0.75em; color: #666;">ID: ${f.id} | Size: ${sizeMB} MB</div>
-                        </div>
-                    `;
-    }).join("")
+
+  const box = document.createElement("div");
+  box.className = "modal-box quickmod-box";
+
+  const title = document.createElement("h3");
+  title.textContent = "Select File to Download";
+  box.appendChild(title);
+
+  const list = document.createElement("div");
+  list.className = "quickmod-list";
+
+  for (const file of files) {
+    const item = document.createElement("div");
+    item.className = "quickmod-file-item";
+
+    const name = document.createElement("div");
+    name.className = "quickmod-file-name";
+    name.textContent = file.name;
+    item.appendChild(name);
+
+    const desc = document.createElement("div");
+    desc.className = "quickmod-file-desc";
+    desc.textContent = file.description
+      ? file.description.substring(0, 100) +
+        (file.description.length > 100 ? "..." : "")
+      : "No description";
+    item.appendChild(desc);
+
+    const meta = document.createElement("div");
+    meta.className = "quickmod-file-meta";
+    meta.textContent =
+      `ID: ${file.id} · ${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+    item.appendChild(meta);
+
+    item.addEventListener("click", () => selectQuickModFile(file.id));
+    list.appendChild(item);
   }
-            </div>
-            <button class="btn-sec" style="width: 100%;" onclick="closeQuickModModal()">Cancel</button>
-        </div>
-    `;
+
+  box.appendChild(list);
+
+  const cancel = document.createElement("button");
+  cancel.className = "btn-sec";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", closeQuickModModal);
+  box.appendChild(cancel);
+
+  modal.appendChild(box);
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) closeQuickModModal();
+  });
 
   document.body.appendChild(modal);
-  modal.onclick = (e) => {
-    if (e.target === modal) closeQuickModModal();
-  };
 }
 
 function closeQuickModModal() {
@@ -775,8 +1011,6 @@ async function processQuickModSelection(file) {
   }
 
   const data = JSON.parse(res);
-  console.log("DownloadAndExtract result:", data);
-  console.log("preview_path:", data.preview_path);
 
   quickModTempDirs = [data.temp_download_dir, data.extract_path].filter(
     Boolean,
@@ -787,12 +1021,7 @@ async function processQuickModSelection(file) {
   document.getElementById("in-desc").value = data.description || "";
   document.getElementById("in-url").value = data.source_url || "";
 
-  if (data.preview_path) {
-    currentImg = data.preview_path;
-    console.log("Set currentImg to:", currentImg);
-  } else {
-    currentImg = "";
-  }
+  currentImg = data.preview_path || "";
 
   showTab("add");
   showToast("Mod ready! Review details and click ADD TO COLLECTION.", 0);

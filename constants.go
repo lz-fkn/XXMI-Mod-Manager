@@ -35,11 +35,11 @@ type Mod struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	SourceURL   string `json:"source_url"`
-	Preview     string `json:"preview"`
-	Loader      string `json:"loader"`
-	InstallCmd  string `json:"install_cmd"`
+	HasPreview  bool   `json:"has_preview"`
 	Installed   bool   `json:"installed"`
 }
+
+const modsFolderName = "Mods"
 
 type progressProxy struct {
 	io.Writer

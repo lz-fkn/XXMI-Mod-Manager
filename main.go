@@ -370,11 +370,9 @@ func handleURLImport(rawURL string) {
 				addRes := app.AddMod(
 					extRes.Name,
 					extRes.Description,
-					"link folder to Mods;",
 					extRes.ExtractPath,
 					extRes.PreviewPath,
 					extRes.SourceURL,
-					matchedGame.Loader,
 				)
 
 				if addRes != "Success" {

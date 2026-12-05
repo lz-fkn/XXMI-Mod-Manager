@@ -2,6 +2,8 @@
 <html>
   <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>XXMI Mod Manager</title>
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
@@ -38,7 +40,9 @@
             type="text"
             id="search-input"
             placeholder="Search mods (name or description)..."
-            oninput="renderList()"
+            autocomplete="off"
+            spellcheck="false"
+            oninput="onSearchInput()"
           >
           <select id="sort-select" onchange="renderList()">
             <option value="date">Sort by Date</option>
@@ -47,6 +51,7 @@
         </div>
 
         <div id="mod-container"></div>
+        <div id="list-sentinel" class="list-sentinel"></div>
 
         <div class="bottom-actions">
           <div class="save-bar run-btn" onclick="startGame(true)">
@@ -93,27 +98,6 @@
             <textarea id="in-desc" rows="3"></textarea>
           </div>
           <div class="field">
-            <label>Linking Instruction</label>
-            <select id="in-cmd">
-              <option value="link folder to Mods;">link folder to Mods;</option>
-              <option value="link files to Mods;">link files to Mods;</option>
-              <option value="link files to ShaderFixes;">
-                link files to ShaderFixes;
-              </option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Loader</label>
-            <select id="in-loader">
-              <option value="EFMI">EFMI</option>
-              <option value="GIMI">GIMI</option>
-              <option value="HIMI">HIMI</option>
-              <option value="SRMI">SRMI</option>
-              <option value="WWMI">WWMI</option>
-              <option value="ZZMI">ZZMI</option>
-            </select>
-          </div>
-          <div class="field">
             <label>Preview Image</label>
             <input
               type="file"
@@ -122,11 +106,9 @@
               onchange="loadImg()"
             >
           </div>
-          <div class="form-view">
-            <div class="field">
-              <label>Source URL (Optional)</label>
-              <input type="text" id="in-url" placeholder="https://...">
-            </div>
+          <div class="field">
+            <label>Source URL (Optional)</label>
+            <input type="text" id="in-url" placeholder="https://...">
           </div>
           <button class="btn-main" onclick="submit()">ADD TO COLLECTION</button>
         </div>
@@ -155,17 +137,6 @@
               </button>
             </div>
             <textarea id="edit-desc" rows="3"></textarea>
-          </div>
-
-          <div class="field">
-            <label>Linking Instruction</label>
-            <select id="edit-cmd">
-              <option value="link folder to Mods;">link folder to Mods;</option>
-              <option value="link files to Mods;">link files to Mods;</option>
-              <option value="link files to ShaderFixes;">
-                link files to ShaderFixes;
-              </option>
-            </select>
           </div>
 
           <div class="field">

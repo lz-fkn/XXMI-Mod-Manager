@@ -45,16 +45,19 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	os.MkdirAll(a.root, 0755)
+	dbPath := filepath.Join(a.root, "mods.db")
 	var err error
-	a.db, err = sql.Open("sqlite3", filepath.Join(a.root, "mods.db"))
+	a.db, err = sql.Open("sqlite3", dbPath)
 	if err != nil {
 		panic(err)
 	}
 
-	a.db.Exec(`CREATE TABLE IF NOT EXISTS mods (
-		uuid TEXT PRIMARY KEY, name TEXT, description TEXT, 
-		source_url TEXT, preview BLOB, loader TEXT, install_cmd TEXT, installed INTEGER DEFAULT 0
-	);`)
+	if err := migrateModsTable(a.db, dbPath); err != nil {
+		fmt.Printf("[db] migration failed: %v\n", err)
+		if _, createErr := a.db.Exec(modsTableSchema); createErr != nil {
+			fmt.Printf("[db] failed to create mods table: %v\n", createErr)
+		}
+	}
 }
 
 func (a *App) SelectFolder() string {
@@ -74,29 +77,94 @@ func (a *App) sanitizePath(name string) string {
 	return strings.Trim(sanitized, "_")
 }
 
-func (a *App) GetMods(loader string) []Mod {
-	rows, _ := a.db.Query("SELECT uuid, name, description, source_url, preview, loader, install_cmd, installed FROM mods WHERE loader = ?", loader)
+func (a *App) GetMods() []Mod {
+	rows, err := a.db.Query(`
+		SELECT uuid, name, description, source_url,
+			CASE WHEN preview IS NOT NULL AND length(preview) > 0 THEN 1 ELSE 0 END,
+			installed
+		FROM mods ORDER BY rowid`)
+	if err != nil {
+		return []Mod{}
+	}
 	defer rows.Close()
-	var mods []Mod
+
+	mods := make([]Mod, 0)
 	for rows.Next() {
 		var m Mod
-		var preview []byte
+		var hasPreview int
 		var inst int
-		rows.Scan(&m.UUID, &m.Name, &m.Description, &m.SourceURL, &preview, &m.Loader, &m.InstallCmd, &inst)
-		if len(preview) > 0 {
-			m.Preview = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(preview)
-		} else {
-			m.Preview = "assets/images/no_preview.jpg"
+		if err := rows.Scan(&m.UUID, &m.Name, &m.Description, &m.SourceURL, &hasPreview, &inst); err != nil {
+			continue
 		}
+		m.HasPreview = hasPreview == 1
 		m.Installed = inst == 1
 		mods = append(mods, m)
 	}
 	return mods
 }
 
-func (a *App) AddMod(name, desc, cmd, srcPath, previewB64, sourceURL, loader string) string {
-	fmt.Printf("[AddMod] previewB64/path received: %s\n", previewB64)
+func (a *App) GetModPreview(uuid string) string {
+	var preview []byte
+	if err := a.db.QueryRow("SELECT preview FROM mods WHERE uuid = ?", uuid).Scan(&preview); err != nil {
+		return ""
+	}
+	if len(preview) == 0 {
+		return ""
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(preview)
+}
 
+func buildPreviewBytes(data []byte) []byte {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w == 0 || h == 0 {
+		return nil
+	}
+
+	var newW, newH int
+	if w > h {
+		newW = 512
+		newH = (h * 512) / w
+	} else {
+		newH = 512
+		newW = (w * 512) / h
+	}
+
+	resizedImg := resize.Resize(uint(newW), uint(newH), img, resize.Lanczos3)
+	buf := new(bytes.Buffer)
+	if err := jpeg.Encode(buf, resizedImg, &jpeg.Options{Quality: 85}); err != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+func processPreview(previewB64 string) []byte {
+	if strings.Contains(previewB64, ",") {
+		raw := previewB64[strings.Index(previewB64, ",")+1:]
+		decoded, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil {
+			return nil
+		}
+		return buildPreviewBytes(decoded)
+	}
+
+	if previewB64 != "" && !strings.HasPrefix(previewB64, "http") {
+		fileBytes, err := os.ReadFile(previewB64)
+		if err != nil {
+			return nil
+		}
+		return buildPreviewBytes(fileBytes)
+	}
+
+	return nil
+}
+
+func (a *App) AddMod(name, desc, srcPath, previewB64, sourceURL string) string {
 	if name == "" || srcPath == "" {
 		return "Missing Required Info"
 	}
@@ -119,104 +187,30 @@ func (a *App) AddMod(name, desc, cmd, srcPath, previewB64, sourceURL, loader str
 		}
 	}
 
-	var imgBytes []byte
+	imgBytes := processPreview(previewB64)
 
-	if strings.Contains(previewB64, ",") {
-		fmt.Printf("[AddMod] Processing as base64 data URL\n")
-		raw := previewB64[strings.Index(previewB64, ",")+1:]
-		unprocBytes, _ := base64.StdEncoding.DecodeString(raw)
-
-		img, _, err := image.Decode(bytes.NewReader(unprocBytes))
-		if err == nil {
-			bounds := img.Bounds()
-			w, h := bounds.Dx(), bounds.Dy()
-
-			var newW, newH int
-			if w > h {
-				newW = 512
-				newH = (h * 512) / w
-			} else {
-				newH = 512
-				newW = (w * 512) / h
-			}
-
-			resizedImg := resize.Resize(uint(newW), uint(newH), img, resize.Lanczos3)
-
-			buf := new(bytes.Buffer)
-			jpeg.Encode(buf, resizedImg, &jpeg.Options{Quality: 85})
-			imgBytes = buf.Bytes()
-		}
-	} else if previewB64 != "" && !strings.HasPrefix(previewB64, "http") {
-		fmt.Printf("[AddMod] Processing as file path: %s\n", previewB64)
-		unprocBytes, err := os.ReadFile(previewB64)
-		if err != nil {
-			fmt.Printf("[AddMod] Failed to read file: %v\n", err)
-		} else {
-			img, _, err := image.Decode(bytes.NewReader(unprocBytes))
-			if err != nil {
-				fmt.Printf("[AddMod] Failed to decode image: %v\n", err)
-			} else {
-				bounds := img.Bounds()
-				w, h := bounds.Dx(), bounds.Dy()
-
-				var newW, newH int
-				if w > h {
-					newW = 512
-					newH = (h * 512) / w
-				} else {
-					newH = 512
-					newW = (w * 512) / h
-				}
-
-				resizedImg := resize.Resize(uint(newW), uint(newH), img, resize.Lanczos3)
-
-				buf := new(bytes.Buffer)
-				jpeg.Encode(buf, resizedImg, &jpeg.Options{Quality: 85})
-				imgBytes = buf.Bytes()
-				fmt.Printf("[AddMod] Successfully processed image from path\n")
-			}
-		}
-	}
-
-	_, err = a.db.Exec("INSERT INTO mods VALUES (?,?,?,?,?,?,?,0)", id, name, desc, sourceURL, imgBytes, loader, cmd)
+	_, err = a.db.Exec(
+		"INSERT INTO mods (uuid, name, description, source_url, preview, installed) VALUES (?,?,?,?,?,0)",
+		id, name, desc, sourceURL, imgBytes,
+	)
 	if err != nil {
 		return err.Error()
 	}
 	return "Success"
 }
 
-func (a *App) UpdateMod(uuid, name, desc, cmd, previewB64, sourceURL string) string {
+func (a *App) UpdateMod(uuid, name, desc, previewB64, sourceURL string) string {
 	if uuid == "" || name == "" {
 		return "Missing Required Info"
 	}
 
-	query := "UPDATE mods SET name=?, description=?, install_cmd=?, source_url=?"
-	args := []interface{}{name, desc, cmd, sourceURL}
+	query := "UPDATE mods SET name=?, description=?, source_url=?"
+	args := []interface{}{name, desc, sourceURL}
 
-	if strings.Contains(previewB64, ",") {
-		raw := previewB64[strings.Index(previewB64, ",")+1:]
-		unprocBytes, err := base64.StdEncoding.DecodeString(raw)
-		if err == nil {
-			img, _, err := image.Decode(bytes.NewReader(unprocBytes))
-			if err == nil {
-				bounds := img.Bounds()
-				w, h := bounds.Dx(), bounds.Dy()
-				var newW, newH int
-				if w > h {
-					newW = 512
-					newH = (h * 512) / w
-				} else {
-					newH = 512
-					newW = (w * 512) / h
-				}
-
-				resizedImg := resize.Resize(uint(newW), uint(newH), img, resize.Lanczos3)
-				buf := new(bytes.Buffer)
-				jpeg.Encode(buf, resizedImg, &jpeg.Options{Quality: 85})
-
-				query += ", preview=?"
-				args = append(args, buf.Bytes())
-			}
+	if previewB64 != "" {
+		if imgBytes := processPreview(previewB64); imgBytes != nil {
+			query += ", preview=?"
+			args = append(args, imgBytes)
 		}
 	}
 
@@ -231,84 +225,63 @@ func (a *App) UpdateMod(uuid, name, desc, cmd, previewB64, sourceURL string) str
 }
 
 func (a *App) SaveChanges(states map[string]bool) {
+	tx, err := a.db.Begin()
+	if err != nil {
+		return
+	}
+	defer tx.Rollback()
+
+	names := make(map[string]string)
+	rows, err := tx.Query("SELECT uuid, name FROM mods")
+	if err == nil {
+		for rows.Next() {
+			var id, name string
+			if rows.Scan(&id, &name) == nil {
+				names[id] = name
+			}
+		}
+		rows.Close()
+	}
+
+	targetDir, _ := filepath.Abs(modsFolderName)
+	stmt, err := tx.Prepare("UPDATE mods SET installed = ? WHERE uuid = ?")
+	if err != nil {
+		return
+	}
+	defer stmt.Close()
+
 	for id, active := range states {
-		var cmdStr string
-		var modName string
-		a.db.QueryRow("SELECT name, install_cmd FROM mods WHERE uuid = ?", id).Scan(&modName, &cmdStr)
+		modName, ok := names[id]
+		if !ok {
+			continue
+		}
+
+		safeName := a.sanitizePath(modName)
+		if safeName == "" {
+			safeName = id
+		}
 
 		modDir, _ := filepath.Abs(filepath.Join(a.root, id))
-		safeModName := a.sanitizePath(modName)
-		lines := strings.Split(cmdStr, ";")
+		fullTarget := filepath.Join(targetDir, safeName)
 
-		for _, line := range lines {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-
-			if strings.HasPrefix(strings.ToLower(line), "link folder to ") {
-				targetDir := strings.TrimSpace(line[15:])
-				fullTarget, _ := filepath.Abs(filepath.Join(targetDir, safeModName))
-
-				if active {
-					a.mklink(modDir, fullTarget)
-				} else {
-					os.Remove(fullTarget)
-				}
-				continue
-			}
-
-			if strings.HasPrefix(strings.ToLower(line), "link files to ") {
-				targetDir := strings.TrimSpace(line[14:])
-				fullTargetDir, _ := filepath.Abs(targetDir)
-
-				entries, _ := os.ReadDir(modDir)
-				for _, e := range entries {
-					srcFile := filepath.Join(modDir, e.Name())
-					dstFile := filepath.Join(fullTargetDir, e.Name())
-
-					if active {
-						a.mklink(srcFile, dstFile)
-					} else {
-						os.Remove(dstFile)
-					}
-				}
-				continue
-			}
+		if active {
+			a.mklink(modDir, fullTarget)
+		} else {
+			os.Remove(fullTarget)
 		}
 
 		status := 0
 		if active {
 			status = 1
 		}
-		a.db.Exec("UPDATE mods SET installed = ? WHERE uuid = ?", status, id)
+		stmt.Exec(status, id)
 	}
+
+	tx.Commit()
 }
 
 func (a *App) OpenBrowser(url string) {
 	runtime.BrowserOpenURL(a.ctx, url)
-}
-
-func (a *App) installLink(src, dst string, wildcard bool) {
-	if wildcard {
-		entries, _ := os.ReadDir(src)
-		for _, e := range entries {
-			a.mklink(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()))
-		}
-	} else {
-		a.mklink(src, dst)
-	}
-}
-
-func (a *App) removeLink(src, dst string, wildcard bool) {
-	if wildcard {
-		entries, _ := os.ReadDir(src)
-		for _, e := range entries {
-			os.Remove(filepath.Join(dst, e.Name()))
-		}
-	} else {
-		os.Remove(dst)
-	}
 }
 
 func (a *App) mklink(src, dst string) error {
@@ -565,7 +538,7 @@ func (a *App) DownloadAndExtract(fileID int, directURL string, size int64, md5ha
 	}
 
 	const chunkSize int64 = 2 * 1024 * 1024 // 2MB
-	const maxThreads = 64
+	const maxThreads = 8
 
 	var chunks []chunk
 	if supportsRange && actualSize > 0 {
