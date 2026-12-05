@@ -254,7 +254,6 @@ function showToast(message, isError = 0) {
   }, displayDuration);
 }
 
-// Update the openModal function to handle the new image element
 async function openModal(uuid) {
   const mod = loadedModsCache.find((m) => m.uuid === uuid);
   if (!mod) return;
@@ -298,7 +297,16 @@ async function openModal(uuid) {
       `Size: <img src="assets/images/loading.gif" class="modal-loading-gif" alt="loading..." />`;
   }
 
-  modalDesc.innerHTML = marked.parse(mod.description);
+  let descriptionContent = mod.description || "";
+  if (mod.source_url) {
+    const match = mod.source_url.match(/^https?:\/\/gamebanana\.com\/mods\/(\d+)/i);
+    if (match) {
+      const modId = match[1];
+      descriptionContent += `\n\n---\n\n[![](https://gamebanana.com/mods/embeddables/${modId}?type=large)](https://gamebanana.com/mods/${modId})`;
+    }
+  }
+
+  modalDesc.innerHTML = marked.parse(descriptionContent);
 
   modalDesc.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", (e) => {

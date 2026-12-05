@@ -1,7 +1,10 @@
 # XXMI Manager
 
 *rather simple mod manager for XXMI mods (ZZZ, GI, HSR, HI3, WuWa, EF)*
-![XXMI Mod Manager screenshot](https://github.com/lz-fkn/XXMI-Mod-Manager/raw/main/XXMI_Mod_Manager.jpg)
+![XXMI Mod Manager screenshot](https://github.com/lz-fkn/XXMI-Mod-Manager/raw/legacy/XXMI_Mod_Manager.jpg)
+
+### PLEASE NOTE
+this is a legacy branch, basically before the launcher was redesigned a bit. dunno why would you need it, but eh...
 
 ---
 
@@ -19,29 +22,6 @@ go install github.com/wailsapp/wails/v2/cmd/wails@latest
 go mod tidy
 wails build
 ```
-
----
-
-### install
-
-simply put xxmimm.exe in the root folder of your xxmi launcher, for example, in
-`C:\Users\User\AppData\Roaming\XXMI Launcher`, then run it once so it registers the url schema.
-
-if you don't want to (or can't) build yourself, [download the binary here](https://github.com/lz-fkn/XXMI-Mod-Manager/releases/latest) (releases tab might be glitchy and showing older version above newer ones).
-
-then, for comfort, i recommend you to install [this helper script for gamebanana](https://raw.githubusercontent.com/lz-fkn/XXMI-Mod-Manager/refs/heads/main/gb_quick_import_button.user.js) (you'll need [tampermonkey](https://www.tampermonkey.net/) for that, or whatever equivalent you prefer to use)
-
----
-
-### todo
-
-- [ ] sort mods by characters (also warn user if more than one mod for a single character is being enabled)
-- [ ] profiles
-- [ ] import/export of mods or whole profiles/modpacks
-- [X] download mods from gamebanana
-- [X] autodetect of the game
-- [X] mod sorting by game
-- [X] "play with/without mods" buttons
 
 ---
 
