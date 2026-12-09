@@ -39,10 +39,14 @@ type FileEntry struct {
 }
 
 type ModData struct {
-	Name        string      `json:"name"`
-	Description string      `json:"description"`
-	ImageURL    string      `json:"image_url"`
-	Files       []FileEntry `json:"files"`
+	Name              string      `json:"name"`
+	Description       string      `json:"description"`
+	ImageURL          string      `json:"image_url"`
+	Files             []FileEntry `json:"files"`
+	CategoryID        int         `json:"category_id"`
+	CategoryName      string      `json:"category_name"`
+	SuperCategoryName string      `json:"super_category_name"`
+	IsNSFW            bool        `json:"is_nsfw"`
 }
 
 type GameInfo struct {
@@ -50,12 +54,21 @@ type GameInfo struct {
 	Name string `json:"_sName"`
 }
 
+type CategoryInfo struct {
+	ID   int    `json:"_idRow"`
+	Name string `json:"_sName"`
+}
+
 type ModResponse struct {
-	Name        string                 `json:"_sName"`
-	Description string                 `json:"_sText"`
-	Preview     map[string]interface{} `json:"_aPreviewMedia"`
-	Files       []map[string]interface{} `json:"_aFiles"`
-	Game        GameInfo               `json:"_aGame"`
+	Name              string                   `json:"_sName"`
+	Description       string                   `json:"_sText"`
+	Preview           map[string]interface{}   `json:"_aPreviewMedia"`
+	Files             []map[string]interface{} `json:"_aFiles"`
+	Game              GameInfo                 `json:"_aGame"`
+	Category          CategoryInfo             `json:"_aCategory"`
+	SuperCategory     CategoryInfo             `json:"_aSuperCategory"`
+	IsNSFW            bool                     `json:"_bIsNsfw"`
+	HasContentRatings bool                     `json:"_bHasContentRatings"`
 }
 
 func getDirectURL(dlURL string, client *http.Client) string {
@@ -98,7 +111,7 @@ func FetchModInfo(modURL string, loader string) (interface{}, string) {
 
 	modID := matches[1]
 
-	props := "_sName,_sText,_aPreviewMedia,_aFiles,_aGame"
+	props := "_sName,_sText,_aPreviewMedia,_aFiles,_aGame,_aCategory,_aSuperCategory,_bIsNsfw,_bHasContentRatings"
 
 	apiURL := fmt.Sprintf(
 		"%s%s?_csvProperties=%s",
@@ -146,8 +159,12 @@ func FetchModInfo(modURL string, loader string) (interface{}, string) {
 	}
 
 	result := ModData{
-		Name:        raw.Name,
-		Description: raw.Description,
+		Name:              raw.Name,
+		Description:       raw.Description,
+		CategoryID:        raw.Category.ID,
+		CategoryName:      raw.Category.Name,
+		SuperCategoryName: raw.SuperCategory.Name,
+		IsNSFW:            raw.IsNSFW || raw.HasContentRatings,
 	}
 
 	if images, ok := raw.Preview["_aImages"].([]interface{}); ok && len(images) > 0 {

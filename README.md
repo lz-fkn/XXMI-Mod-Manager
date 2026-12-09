@@ -1,4 +1,4 @@
-# XXMI Manager
+# Elzzie's XXMI Manager
 *rather simple mod manager for XXMI mods (ZZZ, GI, HSR, HI3, WuWa, EF)*
 ![XXMI Mod Manager screenshot](https://github.com/lz-fkn/XXMI-Mod-Manager/raw/main/XXMI_Mod_Manager.jpg)
 
@@ -25,9 +25,9 @@ if you don't want to (or can't) build yourself, [download the binary here](https
 ---
 
 ### todo
-- [ ] sort mods by characters (also warn user if more than one mod for a single character is being enabled)
 - [ ] profiles
-- [ ] import/export of mods or whole profiles/modpacks
+- [x] sort mods by characters (also warn user if more than one mod for a single character is being enabled)
+- [x] import/export of mods or whole profiles/modpacks
 - [x] download mods from gamebanana
 - [x] autodetect of the game
 - [x] mod sorting by game
@@ -38,7 +38,9 @@ if you don't want to (or can't) build yourself, [download the binary here](https
 * [Golang](https://go.dev/) (go1.25.5 windows/amd64)
 * [Wails](https://wails.io/) (v2.11.0)
 * [Marked.js](https://github.com/markedjs/marked) (v17.0.1)
-* [Tektur](https://fonts.google.com/specimen/Tektur) - see [SIL.txt](/frontend/assets/fonts/OFL.txt) for its license.
+* [Tektur](https://fonts.google.com/specimen/Tektur)
+* [Bad Script](https://fonts.google.com/specimen/Bad+Script)
+* [Sansation](https://fonts.google.com/specimen/Sansation)
 
 ---
 Elzzie. 2026, MIT License. Background images are property of their respective copyright holders (HoYoverse, Kuro Games, Gryphline).

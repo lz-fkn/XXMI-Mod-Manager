@@ -16,12 +16,11 @@ const modsTableSchema = `CREATE TABLE IF NOT EXISTS mods (
 	description TEXT,
 	source_url TEXT,
 	preview BLOB,
-	installed INTEGER DEFAULT 0
+	installed INTEGER DEFAULT 0,
+	character TEXT DEFAULT '',
+	is_nsfw INTEGER DEFAULT 0
 );`
 
-// migrateModsTable brings old databases in line with the current schema.
-// Legacy databases stored a per-mod loader and a free-form install command;
-// those columns are no longer used, so they are removed after taking a backup.
 func migrateModsTable(db *sql.DB, dbPath string) error {
 	columns, err := tableColumns(db, "mods")
 	if err != nil {
@@ -33,27 +32,39 @@ func migrateModsTable(db *sql.DB, dbPath string) error {
 		return err
 	}
 
-	if !columns["loader"] && !columns["install_cmd"] {
-		return nil
+	if columns["loader"] || columns["install_cmd"] {
+		backupPath := fmt.Sprintf("%s.bak-%s", dbPath, time.Now().Format("20060102-150405"))
+
+		if _, err := db.Exec("VACUUM INTO ?", backupPath); err != nil {
+			if copyErr := copyFile(dbPath, backupPath); copyErr != nil {
+				return fmt.Errorf("could not back up database: %v", copyErr)
+			}
+		}
+		fmt.Printf("[db] backed up database to %s\n", backupPath)
+
+		if err := rebuildModsTable(db, columns); err != nil {
+			return fmt.Errorf("could not remove legacy columns: %v", err)
+		}
+
+		if columns, err = tableColumns(db, "mods"); err != nil {
+			return err
+		}
+
+		_, _ = db.Exec("VACUUM")
 	}
 
-	backupPath := fmt.Sprintf("%s.bak-%s", dbPath, time.Now().Format("20060102-150405"))
-
-	// VACUUM INTO produces a consistent, compact backup even while the database
-	// is open. Fall back to a plain file copy if the SQLite version is too old.
-	if _, err := db.Exec("VACUUM INTO ?", backupPath); err != nil {
-		if copyErr := copyFile(dbPath, backupPath); copyErr != nil {
-			return fmt.Errorf("could not back up database: %v", copyErr)
+	if !columns["character"] {
+		if _, err := db.Exec("ALTER TABLE mods ADD COLUMN character TEXT DEFAULT ''"); err != nil {
+			return fmt.Errorf("could not add character column: %v", err)
 		}
 	}
-	fmt.Printf("[db] backed up database to %s\n", backupPath)
 
-	if err := rebuildModsTable(db, columns); err != nil {
-		return fmt.Errorf("could not remove legacy columns: %v", err)
+	if !columns["is_nsfw"] {
+		if _, err := db.Exec("ALTER TABLE mods ADD COLUMN is_nsfw INTEGER DEFAULT 0"); err != nil {
+			return fmt.Errorf("could not add is_nsfw column: %v", err)
+		}
 	}
 
-	// Reclaim the space that the removed columns used to take.
-	_, _ = db.Exec("VACUUM")
 	return nil
 }
 
@@ -95,7 +106,9 @@ func rebuildModsTable(db *sql.DB, columns map[string]bool) error {
 		description TEXT,
 		source_url TEXT,
 		preview BLOB,
-		installed INTEGER DEFAULT 0
+		installed INTEGER DEFAULT 0,
+		character TEXT DEFAULT '',
+		is_nsfw INTEGER DEFAULT 0
 	)`); err != nil {
 		return err
 	}
@@ -108,14 +121,16 @@ func rebuildModsTable(db *sql.DB, columns map[string]bool) error {
 	}
 
 	copyQuery := fmt.Sprintf(`INSERT INTO mods_migrated
-		(uuid, name, description, source_url, preview, installed)
-		SELECT %s, %s, %s, %s, %s, %s FROM mods`,
+		(uuid, name, description, source_url, preview, installed, character, is_nsfw)
+		SELECT %s, %s, %s, %s, %s, %s, %s, %s FROM mods`,
 		columnOr("uuid", "uuid"),
 		columnOr("name", "''"),
 		columnOr("description", "''"),
 		columnOr("source_url", "''"),
 		columnOr("preview", "NULL"),
 		columnOr("installed", "0"),
+		columnOr("character", "''"),
+		columnOr("is_nsfw", "0"),
 	)
 	if _, err := tx.Exec(copyQuery); err != nil {
 		return err

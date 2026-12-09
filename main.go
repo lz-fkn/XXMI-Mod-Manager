@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -69,8 +68,47 @@ func ensureURLSchemeRegistered() {
 	}
 }
 
+func ensurePackageAssociation() {
+	exePath, err := os.Executable()
+	if err != nil {
+		return
+	}
+	exePath, _ = filepath.Abs(exePath)
+	expectedCmd := fmt.Sprintf(`"%s" --mmp "%%1"`, exePath)
+
+	extKey, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\.mmp`, registry.ALL_ACCESS)
+	if err != nil {
+		return
+	}
+	defer extKey.Close()
+
+	if val, _, err := extKey.GetStringValue(""); err != nil || val != "xxmimm.mmp" {
+		extKey.SetStringValue("", "xxmimm.mmp")
+	}
+
+	progKey, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\xxmimm.mmp`, registry.ALL_ACCESS)
+	if err != nil {
+		return
+	}
+	defer progKey.Close()
+
+	progKey.SetStringValue("", "XXMI Mod Manager Package")
+
+	cmdKey, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\xxmimm.mmp\shell\open\command`, registry.ALL_ACCESS)
+	if err != nil {
+		return
+	}
+	defer cmdKey.Close()
+
+	if val, _, err := cmdKey.GetStringValue(""); err != nil || val != expectedCmd {
+		cmdKey.SetStringValue("", expectedCmd)
+	}
+}
+
 func main() {
+	cleanupUpdateArtifacts()
 	ensureURLSchemeRegistered()
+	ensurePackageAssociation()
 
 	if strings.Contains(filepath.Base(os.Args[0]), "wailsbindings") {
 		initApp()
@@ -98,8 +136,23 @@ func main() {
 		return
 	}
 
+	if args[0] == "--mmp" {
+		if len(args) < 2 {
+			walk.MsgBox(
+				nil,
+				"Error",
+				"Missing package path for --mmp.",
+				walk.MsgBoxIconError,
+			)
+			return
+		}
+		handlePackageImport(args[1])
+		return
+	}
+
 	if args[0] == "--register-scheme" {
 		ensureURLSchemeRegistered()
+		ensurePackageAssociation()
 		return
 	}
 
@@ -241,7 +294,8 @@ func handleURLImport(rawURL string) {
 			matchedGame.Loader,
 			"XXMIMM",
 		)
-		app.startup(context.Background())
+		app.spoofName = matchedGame.Loader
+		app.initStorage()
 
 		gbURL := fmt.Sprintf(
 			"https://gamebanana.com/mods/%s",
@@ -373,6 +427,8 @@ func handleURLImport(rawURL string) {
 					extRes.ExtractPath,
 					extRes.PreviewPath,
 					extRes.SourceURL,
+					qInfo.Character,
+					qInfo.IsNSFW,
 				)
 
 				if addRes != "Success" {
@@ -431,7 +487,7 @@ func handleURLImport(rawURL string) {
 
 	declarative.Dialog{
 		AssignTo: &dlg,
-		Title:    "XXMI Mod Importer",
+		Title:    "Elzzie's XXMI Mod Importer",
 		MinSize: declarative.Size{
 			Width:  380,
 			Height: 120,
@@ -451,6 +507,148 @@ func handleURLImport(rawURL string) {
 			},
 		},
 	}.Run(nil)
+}
+
+func handlePackageImport(path string) {
+	if strings.TrimSpace(path) == "" {
+		walk.MsgBox(nil, "Error", "Missing package path.", walk.MsgBoxIconError)
+		return
+	}
+
+	probe := NewApp()
+	manifest, err := probe.readPackageManifest(path)
+	if err != nil {
+		walk.MsgBox(
+			nil,
+			"Error",
+			fmt.Sprintf("Could not read package: %v", err),
+			walk.MsgBoxIconError,
+		)
+		return
+	}
+
+	if len(manifest.Mods) == 0 {
+		walk.MsgBox(nil, "Error", "This package does not contain any mods.", walk.MsgBoxIconError)
+		return
+	}
+
+	loader := strings.TrimSpace(manifest.Loader)
+	if loader == "" {
+		walk.MsgBox(nil, "Error", "This package does not specify a game.", walk.MsgBoxIconError)
+		return
+	}
+
+	exePath, err := os.Executable()
+	if err != nil {
+		walk.MsgBox(nil, "Error", err.Error(), walk.MsgBoxIconError)
+		return
+	}
+
+	loaderDir := filepath.Join(filepath.Dir(exePath), loader)
+	if info, err := os.Stat(loaderDir); err != nil || !info.IsDir() {
+		walk.MsgBox(
+			nil,
+			"Error",
+			fmt.Sprintf("Could not find the %s loader folder next to xxmimm.exe.", loader),
+			walk.MsgBoxIconError,
+		)
+		return
+	}
+
+	if absPath, absErr := filepath.Abs(path); absErr == nil {
+		path = absPath
+	}
+
+	if err := os.Chdir(loaderDir); err != nil {
+		walk.MsgBox(nil, "Error", err.Error(), walk.MsgBoxIconError)
+		return
+	}
+
+	kindText := "full collection"
+	if manifest.Kind == packageKindMod {
+		kindText = "single mod"
+	}
+
+	mode := ""
+	if manifest.Kind == packageKindMod {
+		if walk.MsgBox(
+			nil,
+			"Import package",
+			fmt.Sprintf(
+				"Package: %s\nGame: %s\nContents: %d mod(s), %s\n\nYes: merge with the current collection\nCancel: do not import",
+				filepath.Base(path),
+				gameNameForLoader(loader),
+				len(manifest.Mods),
+				kindText,
+			),
+			walk.MsgBoxYesNo|walk.MsgBoxIconQuestion,
+		) != walk.DlgCmdYes {
+			return
+		}
+		mode = "merge"
+	} else {
+		answer := walk.MsgBox(
+			nil,
+			"Import package",
+			fmt.Sprintf(
+				"Package: %s\nGame: %s\nContents: %d mod(s), %s\n\nYes: merge with the current collection\nNo: replace the current collection\nCancel: do not import",
+				filepath.Base(path),
+				gameNameForLoader(loader),
+				len(manifest.Mods),
+				kindText,
+			),
+			walk.MsgBoxYesNoCancel|walk.MsgBoxIconQuestion,
+		)
+
+		switch answer {
+		case walk.DlgCmdYes:
+			mode = "merge"
+		case walk.DlgCmdNo:
+			mode = "replace"
+			if walk.MsgBox(
+				nil,
+				"Replace collection",
+				fmt.Sprintf(
+					"This will delete the current %s collection.\n\nContinue?",
+					gameNameForLoader(loader),
+				),
+				walk.MsgBoxYesNo|walk.MsgBoxIconWarning,
+			) != walk.DlgCmdYes {
+				return
+			}
+			if walk.MsgBox(
+				nil,
+				"Replace collection",
+				"Are you absolutely sure?\n\nThis cannot be undone.",
+				walk.MsgBoxYesNo|walk.MsgBoxIconWarning,
+			) != walk.DlgCmdYes {
+				return
+			}
+		default:
+			return
+		}
+	}
+
+	app := NewApp()
+	app.root = filepath.Join(loaderDir, "XXMIMM")
+	app.spoofName = loader
+	app.initStorage()
+
+	result := app.ImportPackage(path, mode)
+	if result != "Success" {
+		walk.MsgBox(nil, "Import failed", result, walk.MsgBoxIconError)
+		return
+	}
+
+	walk.MsgBox(
+		nil,
+		"Import complete",
+		fmt.Sprintf(
+			"Imported %d mod(s).\n\nAll imported mods are disabled. Open the mod manager, enable the ones you want, then click Apply Changes.",
+			len(manifest.Mods),
+		),
+		walk.MsgBoxIconInformation,
+	)
 }
 
 func showLauncherMenu() {
@@ -501,7 +699,7 @@ func showLauncherMenu() {
 
 	declarative.Dialog{
 		AssignTo: &dlg,
-		Title:    "XXMI Launcher",
+		Title:    "Elzzie's XXMI Mod Manager",
 		MinSize:  declarative.Size{Width: 420, Height: calculatedHeight},
 		Size:     declarative.Size{Width: 420, Height: calculatedHeight},
 		Layout:   declarative.VBox{},
@@ -704,7 +902,10 @@ func initApp() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop: true,
+		},
+		OnStartup: app.startup,
 		Bind: []interface{}{
 			app,
 		},

@@ -19,6 +19,8 @@ type QuickModInfo struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	ImageURL    string         `json:"image_url"`
+	Character   string         `json:"character"`
+	IsNSFW      bool           `json:"is_nsfw"`
 	Files       []QuickModFile `json:"files"`
 }
 
@@ -37,9 +39,29 @@ type Mod struct {
 	SourceURL   string `json:"source_url"`
 	HasPreview  bool   `json:"has_preview"`
 	Installed   bool   `json:"installed"`
+	Character   string `json:"character"`
+	IsNSFW      bool   `json:"is_nsfw"`
 }
 
-const modsFolderName = "Mods"
+type CharacterStat struct {
+	Character string `json:"character"`
+	Total     int    `json:"total"`
+	Enabled   int    `json:"enabled"`
+	NSFW      int    `json:"nsfw"`
+}
+
+type CollectionStats struct {
+	TotalMods    int             `json:"total_mods"`
+	EnabledMods  int             `json:"enabled_mods"`
+	DisabledMods int             `json:"disabled_mods"`
+	NSFWMods     int             `json:"nsfw_mods"`
+	Characters   []CharacterStat `json:"characters"`
+}
+
+const (
+	modsFolderName   = "Mods"
+	otherFXCharacter = "Other/FX"
+)
 
 type progressProxy struct {
 	io.Writer
@@ -76,4 +98,6 @@ type QuickModExtractResult struct {
 	SourceURL       string `json:"source_url"`
 	PreviewPath     string `json:"preview_path"`
 	TempDownloadDir string `json:"temp_download_dir"`
+	Character       string `json:"character"`
+	IsNSFW          bool   `json:"is_nsfw"`
 }

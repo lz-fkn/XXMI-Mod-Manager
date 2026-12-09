@@ -1,20 +1,29 @@
-import sys
+import argparse
+import re
+from pathlib import Path
 from PIL import Image, ImageFilter, ImageEnhance
 
-INPUT_FILE = sys.argv[2]
-OUTPUT_FILE = f"frontend/assets/images/{sys.argv[1]}/bg{sys.argv[3]}.jpg"
 TARGET_WIDTH = 1366
 TARGET_HEIGHT = 768
 
-def process_image():
+GAMES = {
+    "ef": "EFMI",
+    "gi": "GIMI",
+    "hi": "HIMI",
+    "hsr": "SRMI",
+    "ww": "WWMI",
+    "zzz": "ZZMI",
+    "bg":"bg"
+}
+
+IMAGE_PATTERN = re.compile(r"^(ef|gi|hi|hsr|ww|zzz|bg)(\d+)\.[^.]+$", re.IGNORECASE)
+
+def process_image(input_file, output_file, blur=False, darken=False):
     try:
-        img = Image.open(INPUT_FILE)
-    except FileNotFoundError:
-        print(f"Error: {INPUT_FILE} not found.")
+        img = Image.open(input_file).convert("RGB")
+    except Exception as e:
+        print(f"Error opening {input_file}: {e}")
         return
-    
-    if img.mode in ("RGBA", "P"):
-        img = img.convert("RGB")
 
     img_ratio = img.width / img.height
     target_ratio = TARGET_WIDTH / TARGET_HEIGHT
@@ -34,15 +43,47 @@ def process_image():
     bottom = (new_height + TARGET_HEIGHT) / 2
     img = img.crop((left, top, right, bottom))
 
-    img = img.filter(ImageFilter.GaussianBlur(radius=3))
+    if blur:
+        img = img.filter(ImageFilter.GaussianBlur(radius=3))
 
-    enhancer = ImageEnhance.Brightness(img)
-    img = enhancer.enhance(0.4)
+    if darken:
+        enhancer = ImageEnhance.Brightness(img)
+        img = enhancer.enhance(0.4)
 
-    import os
-    os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
-    img.save(OUTPUT_FILE, "JPEG", quality=90)
-    print(f"Background processed and saved to {OUTPUT_FILE}")
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    img.save(output_file, "WEBP", quality=70, method=6)
+    print(f"Processed {input_file} -> {output_file}")
+
+def process_images(input_folder, output_folder, blur=False, darken=False):
+    if not input_folder.is_dir():
+        print(f"Error: Input folder '{input_folder}' not found.")
+        return
+
+    for input_file in sorted(input_folder.iterdir()):
+        match = IMAGE_PATTERN.match(input_file.name)
+
+        if not match or not input_file.is_file():
+            continue
+
+        game = GAMES[match.group(1).lower()]
+        number = match.group(2)
+
+        output_file = output_folder / game / f"bg{number}.webp"
+
+        process_image(input_file, output_file, blur, darken)
 
 if __name__ == "__main__":
-    process_image()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("input_folder", nargs="?", default="images")
+    parser.add_argument("output_folder", nargs="?", default="frontend/assets/images")
+    parser.add_argument("--blur", action="store_true")
+    parser.add_argument("--darken", action="store_true")
+
+    args = parser.parse_args()
+
+    process_images(
+        Path(args.input_folder),
+        Path(args.output_folder),
+        args.blur,
+        args.darken
+    )

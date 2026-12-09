@@ -1,10 +1,24 @@
 <!DOCTYPE html>
-<html>
+<html lang="en" data-theme="default">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>XXMI Mod Manager</title>
+    <title>Elzzie's XXMI Mod Manager</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="themes.css">
+    <style id="quickcss-style"></style>
+    <script>
+      (function () {
+        try {
+          const theme = localStorage.getItem("xxmimm.theme") ||
+            "default";
+          document.documentElement.setAttribute("data-theme", theme);
+          document.getElementById("quickcss-style").textContent =
+            localStorage.getItem("xxmimm.quickcss") || "";
+        } catch (e) {
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="bg-container">
@@ -13,8 +27,14 @@
     </div>
     <div id="app">
       <div class="header">
-        <h2 id="app-title" style="letter-spacing: 3px">XXMI MOD MANAGER</h2>
-        <h4 id="mods-count" style="letter-spacing: 1px">
+        <h2 id="app-title" style="letter-spacing: 3px">
+          Elzzie's XXMI Mod Manager
+        </h2>
+        <h4
+          id="mods-count"
+          style="letter-spacing: 1px"
+          data-i18n="header.countsInitial"
+        >
           Mods: N/A, Enabled: N/A.
         </h4>
         <div class="tabs">
@@ -22,14 +42,28 @@
             id="btn-list"
             class="tab-btn active"
             onclick="showTab('list')"
+            data-i18n="tabs.collection"
           >
             Collection
           </button>
           <button id="btn-quick" class="tab-btn" onclick="quickModImport()">
             Quick Mod Import
           </button>
-          <button id="btn-add" class="tab-btn" onclick="showTab('add')">
+          <button
+            id="btn-add"
+            class="tab-btn"
+            onclick="showTab('add')"
+            data-i18n="tabs.manualImport"
+          >
             Manual Mod Import
+          </button>
+          <button
+            id="btn-settings"
+            class="tab-btn"
+            onclick="showTab('settings')"
+            data-i18n="tabs.settings"
+          >
+            Settings
           </button>
         </div>
       </div>
@@ -40,13 +74,20 @@
             type="text"
             id="search-input"
             placeholder="Search mods (name or description)..."
+            data-i18n-placeholder="list.searchPlaceholder"
             autocomplete="off"
             spellcheck="false"
             oninput="onSearchInput()"
           >
+          <select id="character-select" onchange="renderList()"></select>
           <select id="sort-select" onchange="renderList()">
-            <option value="date">Sort by Date</option>
-            <option value="alpha">Sort by Name</option>
+            <option value="date" data-i18n="list.sortDate">Sort by Date</option>
+            <option value="alpha" data-i18n="list.sortName">
+              Sort by Name
+            </option>
+            <option value="character" data-i18n="list.sortCharacter">
+              Sort by Character
+            </option>
           </select>
         </div>
 
@@ -54,51 +95,77 @@
         <div id="list-sentinel" class="list-sentinel"></div>
 
         <div class="bottom-actions">
-          <div class="save-bar run-btn" onclick="startGame(true)">
+          <div
+            class="save-bar run-btn"
+            onclick="startGame(true)"
+            data-i18n="list.runWithMods"
+          >
             RUN WITH MODS
           </div>
-          <div class="save-bar run-btn" onclick="startGame(false)">
+          <div
+            class="save-bar run-btn"
+            onclick="startGame(false)"
+            data-i18n="list.runWithoutMods"
+          >
             RUN WITHOUT MODS
           </div>
-          <div class="save-bar" onclick="save()">APPLY CHANGES</div>
+          <div
+            class="save-bar"
+            onclick="save()"
+            data-i18n="list.applyChanges"
+          >
+            APPLY CHANGES
+          </div>
         </div>
       </div>
 
       <div id="tab-add" class="content">
         <div class="form-view">
           <div class="field">
-            <label>Mod Source Folder</label>
+            <label data-i18n="form.sourceFolder">Mod Source Folder</label>
             <div class="row">
               <input
                 type="text"
                 id="in-path"
                 readonly
                 placeholder="No folder selected..."
+                data-i18n-placeholder="form.noFolder"
               >
-              <button class="btn-sec" onclick="pickFolder()">BROWSE</button>
+              <button
+                class="btn-sec"
+                onclick="pickFolder()"
+                data-i18n="form.browse"
+              >
+                BROWSE
+              </button>
             </div>
           </div>
           <div class="field">
-            <label>Mod Name</label>
+            <label data-i18n="form.modName">Mod Name</label>
             <input type="text" id="in-name">
           </div>
           <div class="field">
-            <label>Description</label>
+            <label data-i18n="form.description">Description</label>
             <div class="desc-actions">
               <button
                 class="btn-sec btn-small"
                 onclick="openPreviewModal('in-desc')"
+                data-i18n="form.preview"
               >
                 Preview
               </button>
-              <button class="btn-sec btn-small" onclick="openHowToModal()">
+              <button
+                class="btn-sec btn-small"
+                onclick="openHowToModal()"
+                data-i18n="form.howTo"
+              >
                 How-to
               </button>
             </div>
-            <textarea id="in-desc" rows="3"></textarea>
+            <textarea id="in-desc" rows="12"></textarea>
           </div>
           <div class="field">
-            <label>Preview Image</label>
+            <label data-i18n="form.previewImage">Preview Image</label>
             <input
               type="file"
               id="in-img"
@@ -107,40 +174,73 @@
             >
           </div>
           <div class="field">
-            <label>Source URL (Optional)</label>
+            <label data-i18n="form.character">Character</label>
+            <input
+              type="text"
+              id="in-character"
+              list="character-list"
+              placeholder="Character name"
+              data-i18n-placeholder="form.characterPlaceholder"
+              autocomplete="off"
+            >
+          </div>
+          <div class="field">
+            <label class="checkbox-label">
+              <input type="checkbox" id="in-nsfw">
+              <span data-i18n="form.nsfw">Mark as NSFW</span>
+            </label>
+          </div>
+          <div class="field">
+            <label data-i18n="form.sourceUrlOptional"
+            >Source URL (Optional)</label>
             <input type="text" id="in-url" placeholder="https://...">
           </div>
-          <button class="btn-main" onclick="submit()">ADD TO COLLECTION</button>
+          <button
+            class="btn-main"
+            onclick="submit()"
+            data-i18n="form.addToCollection"
+          >
+            ADD TO COLLECTION
+          </button>
         </div>
       </div>
       <div id="tab-edit" class="content">
         <div class="form-view">
           <input type="hidden" id="edit-uuid">
-          <h3 style="margin-bottom: 20px">Edit Mod Details</h3>
+          <h3 style="margin-bottom: 20px" data-i18n="form.editTitle">
+            Edit Mod Details
+          </h3>
 
           <div class="field">
-            <label>Mod Name</label>
+            <label data-i18n="form.modName">Mod Name</label>
             <input type="text" id="edit-name">
           </div>
 
           <div class="field">
-            <label>Description</label>
+            <label data-i18n="form.description">Description</label>
             <div class="desc-actions">
               <button
                 class="btn-sec btn-small"
                 onclick="openPreviewModal('edit-desc')"
+                data-i18n="form.preview"
               >
                 Preview
               </button>
-              <button class="btn-sec btn-small" onclick="openHowToModal()">
+              <button
+                class="btn-sec btn-small"
+                onclick="openHowToModal()"
+                data-i18n="form.howTo"
+              >
                 How-to
               </button>
             </div>
-            <textarea id="edit-desc" rows="3"></textarea>
+            <textarea id="edit-desc" rows="12"></textarea>
           </div>
 
           <div class="field">
-            <label>Change Preview Image (Optional)</label>
+            <label data-i18n="form.changePreview">
+              Change Preview Image (Optional)
+            </label>
             <div
               style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px"
             >
@@ -159,16 +259,197 @@
           </div>
 
           <div class="field">
-            <label>Source URL (Optional)</label>
+            <label data-i18n="form.character">Character</label>
+            <input
+              type="text"
+              id="edit-character"
+              list="character-list"
+              placeholder="Character name"
+              data-i18n-placeholder="form.characterPlaceholder"
+              autocomplete="off"
+            >
+          </div>
+          <div class="field">
+            <label class="checkbox-label">
+              <input type="checkbox" id="edit-nsfw">
+              <span data-i18n="form.nsfw">Mark as NSFW</span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label data-i18n="form.sourceUrlOptional"
+            >Source URL (Optional)</label>
             <input type="text" id="edit-url" placeholder="https://...">
           </div>
 
           <div class="row" style="margin-top: 20px">
-            <button class="btn-sec" onclick="showTab('list')">CANCEL</button>
-            <button class="btn-main" onclick="submitEdit()">
+            <button
+              class="btn-sec"
+              onclick="showTab('list')"
+              data-i18n="form.cancel"
+            >
+              CANCEL
+            </button>
+            <button
+              class="btn-main"
+              onclick="submitEdit()"
+              data-i18n="form.saveChanges"
+            >
               SAVE CHANGES
             </button>
           </div>
+        </div>
+      </div>
+
+      <div id="tab-settings" class="content">
+        <div class="settings-view">
+          <section class="settings-section">
+            <h3 data-i18n="settings.appearance">Appearance</h3>
+            <p class="settings-hint" data-i18n="settings.themeHint">
+              Themes recolor the whole manager. QuickCSS below can override any
+              of it.
+            </p>
+            <label data-i18n="settings.theme">Theme</label>
+            <div id="theme-options" class="theme-options"></div>
+          </section>
+
+          <section class="settings-section">
+            <h3 data-i18n="settings.language">Language</h3>
+            <select id="language-select" onchange="setLanguage(this.value)">
+            </select>
+          </section>
+
+          <section class="settings-section">
+            <h3 data-i18n="settings.quickcss">QuickCSS</h3>
+            <p class="settings-hint" data-i18n="settings.quickcssHint">
+              CSS that overrides the manager's styles. Applied instantly and
+              saved on this device.
+            </p>
+            <textarea
+              id="quickcss-input"
+              class="code-input"
+              rows="12"
+              spellcheck="false"
+              data-i18n-placeholder="settings.quickcssPlaceholder"
+            ></textarea>
+            <div class="settings-actions">
+              <button
+                class="btn-sec"
+                onclick="resetQuickCSS()"
+                data-i18n="settings.quickcssReset"
+              >
+                RESET
+              </button>
+              <button
+                class="btn-main"
+                onclick="applyQuickCSS(true)"
+                data-i18n="settings.quickcssApply"
+              >
+                APPLY
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3 data-i18n="settings.content">Content</h3>
+            <p class="settings-hint" data-i18n="settings.contentHint">
+              NSFW previews and descriptions are blurred by default. Hover a
+              card to reveal it, or disable blurring entirely.
+            </p>
+            <label class="checkbox-label toggle-row">
+              <input
+                type="checkbox"
+                id="always-show-nsfw"
+                onchange="setAlwaysShowNsfw(this.checked)"
+              >
+              <span data-i18n="settings.alwaysShowNsfw">
+                Always show NSFW content
+              </span>
+            </label>
+            <div class="settings-actions">
+              <button
+                class="btn-sec"
+                onclick="openCharactersModal()"
+                data-i18n="settings.manageCharacters"
+              >
+                MANAGE CHARACTERS
+              </button>
+              <button
+                class="btn-sec"
+                onclick="refreshCharactersList()"
+                data-i18n="settings.refreshCharacters"
+              >
+                REFRESH CHARACTERS
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3 data-i18n="settings.collection">Collection</h3>
+            <p class="settings-hint" data-i18n="settings.collectionHint">
+              Export your collection or a single mod to a .mmp package, or
+              import a package shared by someone else.
+            </p>
+            <div class="settings-actions">
+              <button
+                class="btn-sec"
+                onclick="exportCollection()"
+                data-i18n="settings.exportCollection"
+              >
+                EXPORT COLLECTION
+              </button>
+              <button
+                class="btn-sec"
+                onclick="pickPackageAndImport()"
+                data-i18n="settings.importPackage"
+              >
+                IMPORT PACKAGE
+              </button>
+              <button
+                class="btn-sec"
+                onclick="reassociatePackages()"
+                data-i18n="settings.reassociate"
+              >
+                FIX .MMP ASSOCIATION
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3 data-i18n="settings.stats">Statistics</h3>
+            <p class="settings-hint" data-i18n="settings.statsHint">
+              A playful look at your collection: how many mods you have, how
+              many are active, and how they are spread across characters.
+            </p>
+            <div class="settings-actions">
+              <button
+                class="btn-sec"
+                onclick="openStatsModal()"
+                data-i18n="settings.showStats"
+              >
+                SHOW STATS
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3 data-i18n="settings.updates">Updates</h3>
+            <div class="settings-update-row">
+              <div class="settings-version">
+                <span data-i18n="settings.currentVersion">Current version</span>
+                <span id="current-version" class="version-badge">…</span>
+              </div>
+              <button
+                id="btn-check-update"
+                class="btn-sec"
+                onclick="manualCheckForUpdates()"
+                data-i18n="settings.checkForUpdates"
+              >
+                CHECK FOR UPDATES
+              </button>
+            </div>
+            <p id="update-status" class="settings-hint"></p>
+          </section>
         </div>
       </div>
     </div>
@@ -176,7 +457,6 @@
     <div id="desc-modal" class="modal-overlay" onclick="closeModal(event)">
       <div class="modal-box">
         <h3 id="modal-title">Mod Name</h3>
-
         <div class="modal-meta-row">
           <img id="modal-img" src="" style="display: none">
 
@@ -194,6 +474,7 @@
           class="btn-sec"
           style="margin-top: 15px; width: 100%"
           onclick="closeModal('force')"
+          data-i18n="modal.close"
         >
           CLOSE
         </button>
@@ -219,12 +500,13 @@
       onclick="closePreviewModal(event)"
     >
       <div class="modal-box">
-        <h3>Description Preview</h3>
+        <h3 data-i18n="modal.previewTitle">Description Preview</h3>
         <div id="preview-content" class="modal-text"></div>
         <button
           class="btn-sec"
           style="margin-top: 15px; width: 100%"
           onclick="closePreviewModal('force')"
+          data-i18n="modal.close"
         >
           CLOSE
         </button>
@@ -237,12 +519,206 @@
       onclick="closeHowToModal(event)"
     >
       <div class="modal-box">
-        <h3>Markdown Guide</h3>
+        <h3 data-i18n="modal.howToTitle">Markdown Guide</h3>
         <div id="howto-content" class="modal-text"></div>
         <button
           class="btn-sec"
           style="margin-top: 15px; width: 100%"
           onclick="closeHowToModal('force')"
+          data-i18n="modal.close"
+        >
+          CLOSE
+        </button>
+      </div>
+    </div>
+
+    <div
+      id="update-modal"
+      class="modal-overlay"
+      onclick="closeUpdateModal(event)"
+    >
+      <div class="modal-box update-box">
+        <h3 data-i18n="update.title">Update available</h3>
+        <p class="update-lead" data-i18n="update.available">
+          A newer version is available.
+        </p>
+        <div id="update-name" class="update-name"></div>
+        <div class="update-versions">
+          <span id="update-current"></span>
+          <span id="update-latest"></span>
+        </div>
+        <h4 data-i18n="update.releaseNotes">Release notes</h4>
+        <div id="update-body" class="modal-text"></div>
+        <div class="settings-actions" style="margin-top: 15px">
+          <button
+            class="btn-sec"
+            onclick="closeUpdateModal('force')"
+            data-i18n="update.later"
+          >
+            LATER
+          </button>
+          <button
+            class="btn-main"
+            onclick="installUpdate()"
+            data-i18n="update.download"
+          >
+            UPDATE NOW
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <datalist id="character-list"></datalist>
+
+    <div
+      id="package-modal"
+      class="modal-overlay"
+      onclick="closePackageModal(event)"
+    >
+      <div class="modal-box package-box">
+        <h3 data-i18n="package.title">Import Package</h3>
+        <div id="package-info" class="package-info"></div>
+        <p id="package-error" class="package-error"></p>
+        <p class="package-hint" data-i18n="package.mergeHint">
+          Merge adds the package mods to your collection. Replace deletes your
+          current collection first. All imported mods start disabled.
+        </p>
+        <div class="settings-actions" style="margin-top: 15px">
+          <button
+            class="btn-sec"
+            onclick="closePackageModal('force')"
+            data-i18n="form.cancel"
+          >
+            CANCEL
+          </button>
+          <button
+            id="package-replace-btn"
+            class="btn-sec"
+            onclick="confirmPackageImport('replace')"
+            data-i18n="package.replace"
+          >
+            REPLACE COLLECTION
+          </button>
+          <button
+            id="package-merge-btn"
+            class="btn-main"
+            onclick="confirmPackageImport('merge')"
+            data-i18n="package.merge"
+          >
+            MERGE
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="conflict-modal"
+      class="modal-overlay"
+      onclick="closeConflictModal(event)"
+    >
+      <div class="modal-box conflict-box">
+        <h3 data-i18n="conflict.title">Character conflict</h3>
+        <p
+          id="conflict-hint"
+          class="settings-hint"
+          data-i18n="conflict.hint"
+        >
+          Only one skin per character can be active at a time in most loaders.
+        </p>
+        <div id="conflict-list" class="conflict-list"></div>
+        <div class="settings-actions" style="margin-top: 15px">
+          <button
+            class="btn-sec"
+            onclick="cancelConflict()"
+            data-i18n="form.cancel"
+          >
+            CANCEL
+          </button>
+          <button
+            id="conflict-keep-btn"
+            class="btn-sec"
+            onclick="resolveConflict('keep')"
+            data-i18n="conflict.keepBoth"
+          >
+            ENABLE ANYWAY
+          </button>
+          <button
+            id="conflict-replace-btn"
+            class="btn-main"
+            onclick="resolveConflict('replace')"
+            data-i18n="conflict.replace"
+          >
+            REPLACE
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="characters-modal"
+      class="modal-overlay"
+      onclick="closeCharactersModal(event)"
+    >
+      <div class="modal-box characters-box">
+        <h3 data-i18n="characters.title">Manage characters</h3>
+        <p class="settings-hint" data-i18n="characters.hint">
+          Rename characters to merge them, hide ones you do not use, or add
+          custom entries. Changes apply to new imports and this list only.
+        </p>
+        <div class="characters-add-row">
+          <input
+            type="text"
+            id="character-add-input"
+            placeholder="New character name"
+            data-i18n-placeholder="characters.addPlaceholder"
+            autocomplete="off"
+          >
+          <button
+            class="btn-sec"
+            onclick="addCustomCharacter()"
+            data-i18n="characters.add"
+          >
+            ADD
+          </button>
+        </div>
+        <div id="characters-list" class="characters-list"></div>
+        <div class="settings-actions" style="margin-top: 15px">
+          <button
+            class="btn-sec"
+            onclick="closeCharactersModal('force')"
+            data-i18n="form.cancel"
+          >
+            CANCEL
+          </button>
+          <button
+            class="btn-main"
+            onclick="saveCharactersFromModal()"
+            data-i18n="form.saveChanges"
+          >
+            SAVE CHANGES
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="stats-modal"
+      class="modal-overlay"
+      onclick="closeStatsModal(event)"
+    >
+      <div class="modal-box stats-box">
+        <h3 data-i18n="stats.title">Collection stats</h3>
+        <p id="stats-lead" class="stats-lead"></p>
+        <div id="stats-tiles" class="stats-tiles"></div>
+        <h4 class="stats-subtitle" data-i18n="stats.byCharacter">
+          Mods by character
+        </h4>
+        <div id="stats-characters" class="stats-characters"></div>
+        <button
+          class="btn-sec"
+          style="margin-top: 15px; width: 100%"
+          onclick="closeStatsModal('force')"
+          data-i18n="modal.close"
         >
           CLOSE
         </button>
@@ -254,6 +730,9 @@
       style="position: fixed; bottom: 20px; left: 20px; z-index: 1000; pointer-events: none"
     >
     </div>
+    <script src="locales/en.js"></script>
+    <script src="locales/ru.js"></script>
+    <script src="i18n.js"></script>
     <script src="marked.umd.min.js"></script>
     <script src="main.js"></script>
   </body>

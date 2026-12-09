@@ -12,6 +12,7 @@ const (
 	correctUrl   = "https://gamebanana.com/mods/580958"
 	incorrectUrl = "https://gamebanana.com/mods/581336"
 	nonGbUrl     = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+	testLoader   = "ZZMI"
 
 	// might change, but unlikely, given how old the mod is.
 	expectedName     = "Pulchra Mask-less"
@@ -22,7 +23,7 @@ const (
 
 // non gamebanana url test
 func TestNonGbUrl(test *testing.T) {
-	_, errStr := gamebanana.FetchModInfo(nonGbUrl)
+	_, errStr := gamebanana.FetchModInfo(nonGbUrl, testLoader)
 
 	if errStr != "[gbapi] not a mod url" {
 		test.Fatalf("what the hell just happened... : %s", errStr)
@@ -32,7 +33,7 @@ func TestNonGbUrl(test *testing.T) {
 
 // correct mod test
 func TestCorrectUrl(test *testing.T) {
-	data, errStr := gamebanana.FetchModInfo(correctUrl)
+	data, errStr := gamebanana.FetchModInfo(correctUrl, testLoader)
 
 	if errStr != "" {
 		test.Fatalf("GbApi Error: %s", errStr)
@@ -59,7 +60,7 @@ func TestCorrectUrl(test *testing.T) {
 
 // incorrect mod test (stupid and unrealistic one)
 func TestIncorrectUrl(test *testing.T) {
-	data, errStr := gamebanana.FetchModInfo(incorrectUrl)
+	data, errStr := gamebanana.FetchModInfo(incorrectUrl, testLoader)
 
 	if errStr != "" {
 		test.Fatalf("GbApi Error: %s", errStr)

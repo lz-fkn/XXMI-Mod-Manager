@@ -5,7 +5,12 @@
 *.exe
 *.exe~
 /build/windows/installer/
+/build/windows/icon.ico
 *.nsi
 *.nsh
 /dev_stuff/
 /tests/
+
+# not finished yet
+/SCREENSHOTS.md
+/xxmimm_previews/

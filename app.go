@@ -21,7 +21,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,6 +43,17 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.initStorage()
+
+	runtime.OnFileDrop(ctx, func(x, y int, paths []string) {
+		if len(paths) == 0 {
+			return
+		}
+		runtime.EventsEmit(ctx, "xxmi:file-drop", paths)
+	})
+}
+
+func (a *App) initStorage() {
 	os.MkdirAll(a.root, 0755)
 	dbPath := filepath.Join(a.root, "mods.db")
 	var err error
@@ -58,6 +68,8 @@ func (a *App) startup(ctx context.Context) {
 			fmt.Printf("[db] failed to create mods table: %v\n", createErr)
 		}
 	}
+
+	a.ensureCharactersCache()
 }
 
 func (a *App) SelectFolder() string {
@@ -77,11 +89,44 @@ func (a *App) sanitizePath(name string) string {
 	return strings.Trim(sanitized, "_")
 }
 
+func (a *App) GetStats() CollectionStats {
+	stats := CollectionStats{Characters: []CharacterStat{}}
+	if a.db == nil {
+		return stats
+	}
+
+	rows, err := a.db.Query(`
+		SELECT COALESCE(character, ''),
+			COUNT(*),
+			COALESCE(SUM(CASE WHEN installed = 1 THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN is_nsfw = 1 THEN 1 ELSE 0 END), 0)
+		FROM mods
+		GROUP BY COALESCE(character, '')
+		ORDER BY COUNT(*) DESC, COALESCE(character, '') COLLATE NOCASE ASC`)
+	if err != nil {
+		return stats
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cs CharacterStat
+		if err := rows.Scan(&cs.Character, &cs.Total, &cs.Enabled, &cs.NSFW); err != nil {
+			continue
+		}
+		stats.Characters = append(stats.Characters, cs)
+		stats.TotalMods += cs.Total
+		stats.EnabledMods += cs.Enabled
+		stats.NSFWMods += cs.NSFW
+	}
+	stats.DisabledMods = stats.TotalMods - stats.EnabledMods
+	return stats
+}
+
 func (a *App) GetMods() []Mod {
 	rows, err := a.db.Query(`
 		SELECT uuid, name, description, source_url,
 			CASE WHEN preview IS NOT NULL AND length(preview) > 0 THEN 1 ELSE 0 END,
-			installed
+			installed, COALESCE(character, ''), COALESCE(is_nsfw, 0)
 		FROM mods ORDER BY rowid`)
 	if err != nil {
 		return []Mod{}
@@ -93,11 +138,13 @@ func (a *App) GetMods() []Mod {
 		var m Mod
 		var hasPreview int
 		var inst int
-		if err := rows.Scan(&m.UUID, &m.Name, &m.Description, &m.SourceURL, &hasPreview, &inst); err != nil {
+		var nsfw int
+		if err := rows.Scan(&m.UUID, &m.Name, &m.Description, &m.SourceURL, &hasPreview, &inst, &m.Character, &nsfw); err != nil {
 			continue
 		}
 		m.HasPreview = hasPreview == 1
 		m.Installed = inst == 1
+		m.IsNSFW = nsfw == 1
 		mods = append(mods, m)
 	}
 	return mods
@@ -164,7 +211,7 @@ func processPreview(previewB64 string) []byte {
 	return nil
 }
 
-func (a *App) AddMod(name, desc, srcPath, previewB64, sourceURL string) string {
+func (a *App) AddMod(name, desc, srcPath, previewB64, sourceURL, character string, isNSFW bool) string {
 	if name == "" || srcPath == "" {
 		return "Missing Required Info"
 	}
@@ -173,25 +220,19 @@ func (a *App) AddMod(name, desc, srcPath, previewB64, sourceURL string) string {
 	dest := filepath.Join(a.root, id)
 	os.MkdirAll(dest, 0755)
 
-	copyCmd := exec.Command("robocopy", srcPath, dest, "/E", "/MT", "/R:0", "/W:0")
-	copyCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-
-	err := copyCmd.Run()
-	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			if exitError.ExitCode() >= 8 {
-				return "Robocopy failed with exit code: " + strconv.Itoa(exitError.ExitCode())
-			}
-		} else {
-			return "Failed to run robocopy: " + err.Error()
-		}
+	if err := copyDirectory(srcPath, dest); err != nil {
+		return err.Error()
 	}
 
 	imgBytes := processPreview(previewB64)
+	nsfw := 0
+	if isNSFW {
+		nsfw = 1
+	}
 
-	_, err = a.db.Exec(
-		"INSERT INTO mods (uuid, name, description, source_url, preview, installed) VALUES (?,?,?,?,?,0)",
-		id, name, desc, sourceURL, imgBytes,
+	_, err := a.db.Exec(
+		"INSERT INTO mods (uuid, name, description, source_url, preview, installed, character, is_nsfw) VALUES (?,?,?,?,?,0,?,?)",
+		id, name, desc, sourceURL, imgBytes, strings.TrimSpace(character), nsfw,
 	)
 	if err != nil {
 		return err.Error()
@@ -199,13 +240,17 @@ func (a *App) AddMod(name, desc, srcPath, previewB64, sourceURL string) string {
 	return "Success"
 }
 
-func (a *App) UpdateMod(uuid, name, desc, previewB64, sourceURL string) string {
+func (a *App) UpdateMod(uuid, name, desc, previewB64, sourceURL, character string, isNSFW bool) string {
 	if uuid == "" || name == "" {
 		return "Missing Required Info"
 	}
 
-	query := "UPDATE mods SET name=?, description=?, source_url=?"
-	args := []interface{}{name, desc, sourceURL}
+	query := "UPDATE mods SET name=?, description=?, source_url=?, character=?, is_nsfw=?"
+	nsfw := 0
+	if isNSFW {
+		nsfw = 1
+	}
+	args := []interface{}{name, desc, sourceURL, strings.TrimSpace(character), nsfw}
 
 	if previewB64 != "" {
 		if imgBytes := processPreview(previewB64); imgBytes != nil {
@@ -222,6 +267,23 @@ func (a *App) UpdateMod(uuid, name, desc, previewB64, sourceURL string) string {
 		return err.Error()
 	}
 	return "Success"
+}
+
+func copyDirectory(srcPath, dest string) error {
+	copyCmd := exec.Command("robocopy", srcPath, dest, "/E", "/MT", "/R:0", "/W:0")
+	copyCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+
+	if err := copyCmd.Run(); err != nil {
+		if exitError, ok := err.(*exec.ExitError); ok {
+			if exitError.ExitCode() >= 8 {
+				return fmt.Errorf("robocopy failed with exit code %d", exitError.ExitCode())
+			}
+			return nil
+		}
+		return fmt.Errorf("failed to run robocopy: %w", err)
+	}
+
+	return nil
 }
 
 func (a *App) SaveChanges(states map[string]bool) {
@@ -412,6 +474,8 @@ func (a *App) FetchQuickModInfo(url string, loader string) string {
 		Name:        modData.Name,
 		Description: modData.Description,
 		ImageURL:    modData.ImageURL,
+		Character:   a.resolveCharacter(loader, modData.CategoryID, modData.CategoryName, modData.SuperCategoryName),
+		IsNSFW:      modData.IsNSFW,
 		Files:       files,
 	}
 
