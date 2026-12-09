@@ -38,7 +38,7 @@ if you don't want to (or can't) build yourself, [download the binary here](https
 * [Golang](https://go.dev/) (go1.25.5 windows/amd64)
 * [Wails](https://wails.io/) (v2.11.0)
 * [Marked.js](https://github.com/markedjs/marked) (v17.0.1)
-* [7-Zip](https://www.7-zip.org/) (v25.01 (x64), embedded into internal/extractor.go)
+* [7-Zip](https://www.7-zip.org/) (v25.01 (x64), embedded into internal/sevenzip_handler.go)
 * [Tektur](https://fonts.google.com/specimen/Tektur)
 * [Bad Script](https://fonts.google.com/specimen/Bad+Script)
 * [Sansation](https://fonts.google.com/specimen/Sansation)
