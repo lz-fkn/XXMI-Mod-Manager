@@ -46,6 +46,14 @@
           >
             Collection
           </button>
+          <button
+            id="btn-explore"
+            class="tab-btn"
+            onclick="showTab('explore')"
+            data-i18n="tabs.explore"
+          >
+            Explore
+          </button>
           <button id="btn-quick" class="tab-btn" onclick="quickModImport()">
             Quick Mod Import
           </button>
@@ -117,6 +125,50 @@
             APPLY CHANGES
           </div>
         </div>
+      </div>
+
+      <div id="tab-explore" class="content">
+        <div class="toolbar">
+          <input
+            type="text"
+            id="explore-search-input"
+            placeholder="Search GameBanana mods..."
+            data-i18n-placeholder="explore.searchPlaceholder"
+            autocomplete="off"
+            spellcheck="false"
+            oninput="onExploreSearchInput()"
+          >
+          <select
+            id="explore-sort-select"
+            onchange="onExploreFilterChange()"
+            data-i18n-title="explore.sortTitle"
+          >
+            <option value="newest" data-i18n="explore.sortNewest">Newest</option>
+            <option value="most_liked" data-i18n="explore.sortMostLiked">Most Liked</option>
+            <option value="most_downloaded" data-i18n="explore.sortMostDownloaded">Most Downloaded</option>
+            <option value="most_viewed" data-i18n="explore.sortMostViewed">Most Viewed</option>
+          </select>
+          <select
+            id="explore-character-select"
+            onchange="onExploreFilterChange()"
+            data-i18n-title="explore.characterTitle"
+          ></select>
+          <button
+            class="btn-sec btn-small"
+            onclick="loadExplore(true)"
+            data-i18n="explore.refresh"
+          >
+            REFRESH
+          </button>
+        </div>
+
+        <div id="explore-container"></div>
+        <button
+          id="explore-sentinel"
+          class="list-sentinel"
+          type="button"
+          onclick="loadMoreExplore()"
+        ></button>
       </div>
 
       <div id="tab-add" class="content">
@@ -481,6 +533,44 @@
       </div>
     </div>
 
+    <div
+      id="explore-desc-modal"
+      class="modal-overlay"
+      onclick="closeExploreDescModal(event)"
+    >
+      <div class="modal-box">
+        <h3 id="explore-modal-title">Mod Name</h3>
+        <div class="modal-meta-row">
+          <img id="explore-modal-img" src="" style="display: none">
+
+          <div class="modal-meta-text">
+            <div id="explore-modal-meta" class="modal-little-text"></div>
+          </div>
+        </div>
+
+        <hr class="modal-divider">
+
+        <div id="explore-modal-desc" class="modal-text"></div>
+        <div class="settings-actions" style="margin-top: 15px">
+          <button
+            class="btn-sec"
+            onclick="closeExploreDescModal('force')"
+            data-i18n="modal.close"
+          >
+            CLOSE
+          </button>
+          <button
+            id="explore-modal-source"
+            class="btn-main"
+            onclick="openExploreSource()"
+            data-i18n="explore.openOnGameBanana"
+          >
+            OPEN ON GAMEBANANA
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div id="img-modal" class="modal-overlay" onclick="closeImgModal(event)">
       <div
         class="modal-box"
@@ -733,6 +823,7 @@
     <script src="locales/en.js"></script>
     <script src="locales/ru.js"></script>
     <script src="i18n.js"></script>
+    <script src="purify.min.js"></script>
     <script src="marked.umd.min.js"></script>
     <script src="main.js"></script>
   </body>

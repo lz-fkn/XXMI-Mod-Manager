@@ -11,7 +11,24 @@ const otherFXCharacter = "Other/FX";
 
 let quickModTempData = null;
 let quickModSourceURL = "";
-let quickModTempDirs = [];
+
+let exploreMods = [];
+let exploreById = new Map();
+let explorePage = 0;
+let exploreHasMore = true;
+let exploreLoading = false;
+let exploreRenderToken = 0;
+let exploreRenderedCount = 0;
+let currentExploreDisplayMods = [];
+let exploreSearchDebounce = null;
+let exploreObserver = null;
+let currentExploreMod = null;
+let exploreSort = "newest";
+let exploreCharacter = "";
+let exploreCategoryID = 0;
+let exploreLoader = "";
+let exploreSearch = "";
+const EXPLORE_PAGE_SIZE = 30;
 
 let currentBgIndex = 1;
 const maxBgImages = 9;
@@ -130,6 +147,15 @@ function showTab(t) {
   document.getElementById("tab-" + t).classList.add("active");
   document.getElementById("btn-" + t).classList.add("active");
   if (t === "list") loadMods();
+  if (t === "explore") {
+    if (exploreLoader !== appModeFolder) {
+      loadExplore(true);
+    } else if (exploreMods.length === 0 && exploreHasMore && !exploreLoading) {
+      loadExplore();
+    } else {
+      renderExplore();
+    }
+  }
 }
 
 async function pickFolder() {
@@ -398,9 +424,7 @@ function createModCard(mod) {
 
   const desc = document.createElement("div");
   desc.className = "mod-desc";
-  desc.textContent = (mod.description || "")
-    .replace(/!\[.*?\]\(.*?\)/g, "[Image]")
-    .replace(/<img[^>]*>/gi, "[Image]");
+  desc.textContent = (plainTextDescription(mod.description, 64) || "")
   if (mod.is_nsfw && !alwaysShowNsfw) {
     desc.classList.add("nsfw-blur");
   }
@@ -596,6 +620,48 @@ function setupListInteractions() {
   });
 }
 
+function setupExploreInteractions() {
+  const container = document.getElementById("explore-container");
+  if (!container) return;
+
+  container.addEventListener("click", async (event) => {
+    const actionEl = event.target.closest("[data-action]");
+    if (!actionEl) return;
+
+    const card = actionEl.closest(".mod-card");
+    if (!card) return;
+
+    const mod = exploreById.get(Number(card.dataset.exploreId));
+    if (!mod) return;
+
+    const action = actionEl.dataset.action;
+    if (action === "source") {
+      event.preventDefault();
+      if (mod.source_url) window.go.main.App.OpenBrowser(mod.source_url);
+    } else if (action === "download") {
+      await downloadExploreMod(mod, actionEl);
+    } else if (action === "desc") {
+      await openExploreDescModal(mod);
+    }
+  });
+}
+
+function setupExploreObserver() {
+  const sentinel = document.getElementById("explore-sentinel");
+  if (!sentinel || !("IntersectionObserver" in window)) return;
+
+  exploreObserver = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    if (exploreRenderedCount < currentExploreDisplayMods.length) {
+      appendNextExplorePage();
+    } else if (exploreHasMore && !exploreLoading) {
+      loadMoreExplore();
+    }
+  }, { rootMargin: "600px 0px" });
+
+  exploreObserver.observe(sentinel);
+}
+
 function showToast(message, isError = 0) {
   const container = document.getElementById("toast-container");
   if (!container) return;
@@ -684,7 +750,7 @@ async function openModal(uuid) {
     }
   }
 
-  modalDesc.innerHTML = marked.parse(descriptionContent);
+  modalDesc.innerHTML = DOMPurify.sanitize(marked.parse(descriptionContent), {USE_PROFILES: { html: true }});
 
   modalDesc.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", (e) => {
@@ -809,10 +875,6 @@ async function submit() {
     showToast(t("toast.modImported"), 0);
     showTab("list");
     loadCharacters();
-    if (quickModTempDirs.length > 0) {
-      await window.go.main.App.CleanupTempDirs(quickModTempDirs);
-      quickModTempDirs = [];
-    }
   } else {
     showToast(res, 1);
   }
@@ -1096,6 +1158,7 @@ async function loadCharacters() {
     charactersCache = [];
   }
   populateCharacterControls();
+  populateExploreCharacterSelect();
 }
 
 async function refreshCharactersList() {
@@ -1485,6 +1548,7 @@ function setAlwaysShowNsfw(value) {
 
   document.documentElement.classList.toggle("always-show-nsfw", alwaysShowNsfw);
   renderList();
+  renderExplore();
 }
 
 let currentPackagePath = "";
@@ -1705,6 +1769,8 @@ window.onload = async () => {
   setupImageObserver();
   setupListObserver();
   setupListInteractions();
+  setupExploreInteractions();
+  setupExploreObserver();
   setupFileDrop();
   initSettings();
 
@@ -1844,6 +1910,557 @@ function the() {
   document.body.style.overflow = "hidden";
 }
 
+function plainTextDescription(html, maxLength = 0) {
+  const doc = new DOMParser().parseFromString(
+    String(html || ""),
+    "text/html"
+  );
+
+  const allowed = new Set([
+    "B", "STRONG", "I", "EM", "U",
+    "S", "DEL", "INS", "CODE", "PRE",
+    "SUB", "SUP"
+  ]);
+
+  const blocks = new Set([
+    "P", "DIV", "LI", "UL", "OL",
+    "H1", "H2", "H3", "H4", "H5", "H6",
+    "BLOCKQUOTE", "SECTION", "ARTICLE",
+    "HEADER", "FOOTER", "TR"
+  ]);
+
+  function extract(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.nodeValue;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return "";
+    }
+
+    const tag = node.tagName;
+
+    if (tag === "SCRIPT" || tag === "STYLE" ||
+        tag === "NOSCRIPT" || tag === "TEMPLATE") {
+      return "";
+    }
+
+    if (tag === "IMG") return "[Image]";
+    if (tag === "A") return "[Link]";
+    if (tag === "BR") return "\n";
+
+    const content = Array.from(node.childNodes)
+      .map(extract)
+      .join("");
+
+    if (allowed.has(tag)) {
+      return `<${tag.toLowerCase()}>${content}</${tag.toLowerCase()}>`;
+    }
+
+    return blocks.has(tag) ? content + "\n" : content;
+  }
+
+  let result = Array.from(doc.body.childNodes)
+    .map(extract)
+    .join("");
+
+  result = result
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]*\n[ \t]*/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+
+  if (maxLength > 0 && result.length > maxLength) {
+    result = result.slice(0, maxLength).trimEnd() + "...";
+  }
+
+  return result;
+}
+
+
+function formatExploreCount(value) {
+  const n = Number(value) || 0;
+  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+  return String(n);
+}
+
+function getExploreFilteredMods() {
+  const input = document.getElementById("explore-search-input");
+  const query = (input ? input.value : "").trim().toLowerCase();
+  const characterFilter = exploreCharacter.trim().toLowerCase();
+
+  return exploreMods.filter((mod) => {
+    if (characterFilter && (mod.character || "").toLowerCase() !== characterFilter) {
+      return false;
+    }
+    if (!query) return true;
+    const name = (mod.name || "").toLowerCase();
+    const character = (mod.character || "").toLowerCase();
+    const description = plainTextDescription(mod.description).toLowerCase();
+    return (
+      name.includes(query) ||
+      character.includes(query) ||
+      description.includes(query)
+    );
+  });
+}
+
+function createExploreCard(mod) {
+  const card = document.createElement("div");
+  card.className = "mod-card";
+  card.dataset.exploreId = String(mod.id);
+
+  const blurNsfw = !!mod.is_nsfw && !alwaysShowNsfw;
+
+  const img = document.createElement("img");
+  img.className = "mod-img";
+  img.alt = mod.name || "Mod preview";
+  img.loading = "lazy";
+  img.src = mod.thumb_url || mod.image_url || "assets/images/no_preview.jpg";
+  img.addEventListener("error", () => {
+    img.src = "assets/images/no_preview.jpg";
+  }, { once: true });
+  img.addEventListener("click", () => openExploreImgModal(mod));
+  if (blurNsfw) img.classList.add("nsfw-blur");
+  card.appendChild(img);
+
+  const details = document.createElement("div");
+  details.className = "mod-details";
+
+  const nameEl = document.createElement("div");
+  nameEl.className = "mod-name";
+  if (mod.source_url) {
+    const link = document.createElement("span");
+    link.className = "mod-link";
+    link.dataset.action = "source";
+    link.textContent = mod.name;
+    link.title = mod.source_url;
+    nameEl.appendChild(link);
+
+    const arrow = document.createElement("span");
+    arrow.className = "mod-link-arrow";
+    arrow.textContent = "↗";
+    nameEl.appendChild(arrow);
+  } else {
+    nameEl.textContent = mod.name;
+  }
+  details.appendChild(nameEl);
+
+  const metaRow = document.createElement("div");
+  metaRow.className = "mod-meta-row";
+
+  if (mod.character) {
+    const characterBadge = document.createElement("span");
+    characterBadge.className = "mod-character-badge";
+    if (mod.character === otherFXCharacter) {
+      characterBadge.classList.add("other");
+    }
+    characterBadge.textContent = mod.character;
+    characterBadge.title = t("list.characterLabel", {
+      character: mod.character,
+    });
+    metaRow.appendChild(characterBadge);
+  }
+
+  if (mod.is_nsfw) {
+    const nsfwBadge = document.createElement("span");
+    nsfwBadge.className = "nsfw-badge";
+    nsfwBadge.textContent = t("list.nsfwBadge");
+    metaRow.appendChild(nsfwBadge);
+  }
+
+  if (mod.file_count > 1) {
+    const filesBadge = document.createElement("span");
+    filesBadge.className = "mod-character-badge";
+    filesBadge.textContent = t("explore.filesBadge", { count: mod.file_count });
+    metaRow.appendChild(filesBadge);
+  }
+
+  if (metaRow.children.length > 0) details.appendChild(metaRow);
+
+  const statsParts = [];
+  if (mod.like_count > 0) statsParts.push("♥ " + formatExploreCount(mod.like_count));
+  if (mod.download_count > 0) statsParts.push("⬇ " + formatExploreCount(mod.download_count));
+  if (mod.view_count > 0) statsParts.push("👁 " + formatExploreCount(mod.view_count));
+  if (statsParts.length > 0) {
+    const stats = document.createElement("div");
+    stats.className = "explore-stats";
+    stats.textContent = statsParts.join("  ·  ");
+    details.appendChild(stats);
+  }
+
+  const desc = document.createElement("div");
+  desc.className = "mod-desc";
+  desc.textContent = plainTextDescription(mod.description,64);
+  if (blurNsfw) desc.classList.add("nsfw-blur");
+  details.appendChild(desc);
+  card.appendChild(details);
+
+  const actions = document.createElement("div");
+  actions.className = "mod-actions";
+
+  const downloadBtn = document.createElement("button");
+  downloadBtn.type = "button";
+  downloadBtn.className = "icon-btn explore-btn";
+  downloadBtn.dataset.action = "download";
+  downloadBtn.title = t("explore.download");
+  downloadBtn.setAttribute("aria-label", t("explore.downloadNamed", { name: mod.name }));
+  downloadBtn.textContent = "⬇️";
+  actions.appendChild(downloadBtn);
+
+  const descBtn = document.createElement("button");
+  descBtn.type = "button";
+  descBtn.className = "icon-btn explore-btn";
+  descBtn.dataset.action = "desc";
+  descBtn.title = t("explore.showDesc");
+  descBtn.setAttribute("aria-label", t("explore.showDescNamed", { name: mod.name }));
+  descBtn.textContent = "ℹ️";
+  actions.appendChild(descBtn);
+
+  card.appendChild(actions);
+  return card;
+}
+
+function updateExploreSentinel() {
+  const sentinel = document.getElementById("explore-sentinel");
+  if (!sentinel) return;
+
+  const remaining = currentExploreDisplayMods.length - exploreRenderedCount;
+  if (exploreLoading) {
+    sentinel.style.display = "flex";
+    sentinel.disabled = true;
+    sentinel.textContent = t("explore.loading");
+  } else if (remaining > 0) {
+    sentinel.style.display = "flex";
+    sentinel.disabled = false;
+    sentinel.textContent = t("explore.moreCards", {
+      rendered: exploreRenderedCount,
+      total: currentExploreDisplayMods.length,
+    });
+  } else if (exploreHasMore) {
+    sentinel.style.display = "flex";
+    sentinel.disabled = false;
+    sentinel.textContent = t("explore.loadMore");
+  } else {
+    sentinel.style.display = "none";
+    sentinel.textContent = "";
+  }
+}
+
+function appendNextExplorePage(token = exploreRenderToken) {
+  const container = document.getElementById("explore-container");
+  if (!container) return;
+  if (exploreRenderedCount >= currentExploreDisplayMods.length) {
+    updateExploreSentinel();
+    return;
+  }
+
+  const slice = currentExploreDisplayMods.slice(
+    exploreRenderedCount,
+    exploreRenderedCount + EXPLORE_PAGE_SIZE,
+  );
+  const fragment = document.createDocumentFragment();
+  for (const mod of slice) {
+    fragment.appendChild(createExploreCard(mod));
+  }
+
+  container.appendChild(fragment);
+  exploreRenderedCount += slice.length;
+  updateExploreSentinel();
+
+  requestAnimationFrame(() => {
+    if (token !== exploreRenderToken) return;
+    const sentinel = document.getElementById("explore-sentinel");
+    if (
+      exploreRenderedCount < currentExploreDisplayMods.length &&
+      sentinel &&
+      sentinel.getBoundingClientRect().top < window.innerHeight + 700
+    ) {
+      appendNextExplorePage(token);
+    }
+  });
+}
+
+function renderExplore() {
+  const container = document.getElementById("explore-container");
+  if (!container) return;
+
+  const token = ++exploreRenderToken;
+  container.replaceChildren();
+  currentExploreDisplayMods = getExploreFilteredMods();
+  exploreRenderedCount = 0;
+
+  if (currentExploreDisplayMods.length === 0 && !exploreLoading) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = exploreMods.length > 0
+      ? t("explore.noMatch")
+      : t("explore.empty");
+    container.appendChild(empty);
+  }
+
+  updateExploreSentinel();
+  appendNextExplorePage(token);
+}
+
+function onExploreSearchInput() {
+  clearTimeout(exploreSearchDebounce);
+  exploreSearchDebounce = setTimeout(() => {
+    loadExplore(true);
+  }, 350);
+}
+
+function populateExploreCharacterSelect() {
+  const select = document.getElementById("explore-character-select");
+  if (!select) return;
+
+  const previous = select.value || "";
+  select.replaceChildren();
+
+  const allOption = document.createElement("option");
+  allOption.value = "";
+  allOption.textContent = t("explore.characterAll");
+  select.appendChild(allOption);
+
+  for (const character of charactersCache) {
+    const option = document.createElement("option");
+    option.value = character.id ? String(character.id) : "name:" + character.name;
+    option.dataset.characterName = character.name;
+    option.textContent = character.name;
+    select.appendChild(option);
+  }
+
+  const otherOption = document.createElement("option");
+  otherOption.value = "name:" + otherFXCharacter;
+  otherOption.dataset.characterName = otherFXCharacter;
+  otherOption.textContent = otherFXCharacter;
+  select.appendChild(otherOption);
+
+  const hasPrevious = Array.from(select.options).some(
+    (option) => option.value === previous,
+  );
+  select.value = hasPrevious ? previous : "";
+  syncExploreFilterState();
+}
+
+function syncExploreFilterState() {
+  const sortSelect = document.getElementById("explore-sort-select");
+  const characterSelect = document.getElementById("explore-character-select");
+  const searchInput = document.getElementById("explore-search-input");
+
+  exploreSort = sortSelect ? sortSelect.value || "newest" : "newest";
+  exploreSearch = searchInput ? searchInput.value.trim() : "";
+
+  const option = characterSelect
+    ? characterSelect.options[characterSelect.selectedIndex]
+    : null;
+  if (option && option.value && option.dataset.characterName) {
+    exploreCharacter = option.dataset.characterName;
+    exploreCategoryID = option.value.startsWith("name:")
+      ? 0
+      : Number(option.value) || 0;
+  } else {
+    exploreCharacter = "";
+    exploreCategoryID = 0;
+  }
+}
+
+function onExploreFilterChange() {
+  syncExploreFilterState();
+  loadExplore(true);
+}
+
+async function loadExplore(reset = false) {
+  if (exploreLoading) return;
+  syncExploreFilterState();
+  if (reset || explorePage === 0 || exploreLoader !== appModeFolder) {
+    exploreMods = [];
+    exploreById = new Map();
+    explorePage = 0;
+    exploreHasMore = true;
+    exploreLoader = appModeFolder;
+    renderExplore();
+  }
+  await loadMoreExplore();
+}
+
+async function loadMoreExplore() {
+  if (exploreLoading || !exploreHasMore) return;
+
+  exploreLoading = true;
+  updateExploreSentinel();
+
+  const otherFXQuery = exploreSearch.toLowerCase() === otherFXCharacter.toLowerCase();
+  const needsCharacterScan =
+    (!!exploreCharacter && exploreCategoryID === 0 && !exploreSearch) || otherFXQuery;
+  const scanCharacter = otherFXQuery
+    ? otherFXCharacter
+    : needsCharacterScan
+      ? exploreCharacter
+      : "";
+  const minMatches = exploreRenderedCount + EXPLORE_PAGE_SIZE;
+
+  try {
+    const res = await window.go.main.App.FetchExploreMods(
+      explorePage + 1,
+      appModeFolder,
+      exploreSort,
+      needsCharacterScan ? "" : exploreSearch,
+      exploreCategoryID,
+      scanCharacter,
+    );
+    if (typeof res === "string" && res.startsWith("[")) {
+      showToast(res, 1);
+      exploreHasMore = false;
+      return;
+    }
+
+    const data = typeof res === "string" ? JSON.parse(res) : res;
+    for (const mod of data.mods || []) {
+      if (!exploreById.has(mod.id)) {
+        exploreById.set(mod.id, mod);
+        exploreMods.push(mod);
+      }
+    }
+    explorePage = data.page || explorePage + 1;
+    exploreHasMore = !!data.has_more;
+    renderExplore();
+
+    if (needsCharacterScan && exploreHasMore && getExploreFilteredMods().length < minMatches) {
+      exploreLoading = false;
+      updateExploreSentinel();
+      return loadMoreExplore();
+    }
+  } catch (err) {
+    showToast(t("explore.loadFailed", { error: err.toString() }), 1);
+    exploreHasMore = false;
+  } finally {
+    exploreLoading = false;
+    updateExploreSentinel();
+  }
+}
+
+function openExploreImgModal(mod) {
+  currentExploreMod = mod;
+  const img = document.getElementById("img-modal-content");
+  img.classList.toggle("nsfw-blur", !!(mod.is_nsfw) && !alwaysShowNsfw);
+  img.src = mod.image_url || mod.thumb_url || "";
+  document.getElementById("img-modal").classList.add("active");
+}
+
+function openExploreSource() {
+  if (currentExploreMod && currentExploreMod.source_url) {
+    window.go.main.App.OpenBrowser(currentExploreMod.source_url);
+  }
+}
+
+async function openExploreDescModal(mod) {
+  currentExploreMod = mod;
+
+  const modalImg = document.getElementById("explore-modal-img");
+  const modalDesc = document.getElementById("explore-modal-desc");
+  const modalMeta = document.getElementById("explore-modal-meta");
+  const blurNsfw = !!mod.is_nsfw && !alwaysShowNsfw;
+
+  document.getElementById("explore-modal-title").innerText = mod.name || "";
+
+  if (modalImg) {
+    const src = mod.image_url || mod.thumb_url || "";
+    modalImg.classList.toggle("nsfw-blur", blurNsfw);
+    if (src) {
+      modalImg.src = src;
+      modalImg.style.display = "block";
+    } else {
+      modalImg.src = "";
+      modalImg.style.display = "none";
+    }
+  }
+
+  if (modalMeta) {
+    const parts = [];
+    if (mod.character) {
+      parts.push(t("list.characterLabel", { character: mod.character }));
+    }
+    if (mod.file_count > 0) {
+      parts.push(t("explore.filesBadge", { count: mod.file_count }));
+    }
+    if (mod.like_count > 0) {
+      parts.push(t("explore.likesBadge", { count: mod.like_count }));
+    }
+    if (mod.download_count > 0) {
+      parts.push(t("explore.downloadsBadge", { count: mod.download_count }));
+    }
+    if (mod.view_count > 0) {
+      parts.push(t("explore.viewsBadge", { count: mod.view_count }));
+    }
+    if (mod.is_nsfw) parts.push(t("list.nsfwBadge"));
+    modalMeta.textContent = parts.join(" · ");
+  }
+
+  modalDesc.innerHTML = DOMPurify.sanitize(marked.parse(mod.description || t("quick.noDescription")), {USE_PROFILES: { html: true }});
+  modalDesc.classList.toggle("nsfw-blur", blurNsfw);
+  modalDesc.querySelectorAll("a").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      const url = link.getAttribute("href");
+      if (url) window.go.main.App.OpenBrowser(url);
+    });
+  });
+
+  document.getElementById("explore-desc-modal").classList.add("active");
+}
+
+function closeExploreDescModal(e) {
+  if (e === "force" || e.target.id === "explore-desc-modal") {
+    document.getElementById("explore-desc-modal").classList.remove("active");
+  }
+}
+
+async function downloadExploreMod(mod, buttonEl) {
+  const status = await window.go.main.App.QMIStatus();
+  if (status !== -999) {
+    showToast(t("explore.busy"), 1);
+    return;
+  }
+
+  if (buttonEl) buttonEl.disabled = true;
+  try {
+    showToast(t("toast.fetchingModInfo"), 0);
+    const res = await window.go.main.App.FetchQuickModInfo(
+      mod.source_url,
+      appModeFolder,
+    );
+
+    if (res.startsWith("[")) {
+      showToast(res, 1);
+      return;
+    }
+
+    const info = JSON.parse(res);
+    if (!info.files || info.files.length === 0) {
+      showToast(t("toast.noFiles"), 1);
+      return;
+    }
+
+    info.character = info.character || mod.character || "";
+    info.is_nsfw = !!(info.is_nsfw || mod.is_nsfw);
+
+    if (info.files.length === 1) {
+      await importGameBananaMod(info.files[0], info, mod.source_url);
+    } else {
+      showQuickModSelector(info.files, (file) =>
+        importGameBananaMod(file, info, mod.source_url),
+      );
+    }
+  } catch (err) {
+    showToast(t("toast.fetchModFailed", { error: err.toString() }), 1);
+  } finally {
+    if (buttonEl) buttonEl.disabled = false;
+  }
+}
+
 async function quickModImport() {
   const status = await window.go.main.App.QMIStatus();
   if (status !== -999) return;
@@ -1873,16 +2490,22 @@ async function quickModImport() {
     }
 
     if (quickModTempData.files.length === 1) {
-      await processQuickModSelection(quickModTempData.files[0]);
+      await importGameBananaMod(
+        quickModTempData.files[0],
+        quickModTempData,
+        quickModSourceURL,
+      );
     } else {
-      showQuickModSelector(quickModTempData.files);
+      showQuickModSelector(quickModTempData.files, (file) =>
+        importGameBananaMod(file, quickModTempData, quickModSourceURL),
+      );
     }
   } catch (err) {
     showToast(t("toast.fetchModFailed", { error: err.toString() }), 1);
   }
 }
 
-function showQuickModSelector(files) {
+function showQuickModSelector(files, onSelect) {
   closeQuickModModal();
 
   const modal = document.createElement("div");
@@ -1924,7 +2547,10 @@ function showQuickModSelector(files) {
     });
     item.appendChild(meta);
 
-    item.addEventListener("click", () => selectQuickModFile(file.id));
+    item.addEventListener("click", () => {
+      closeQuickModModal();
+      onSelect(file);
+    });
     list.appendChild(item);
   }
 
@@ -1949,27 +2575,17 @@ function closeQuickModModal() {
   if (modal) modal.remove();
 }
 
-async function selectQuickModFile(fileID) {
-  closeQuickModModal();
-  const file = quickModTempData.files.find((f) => f.id === fileID);
-  if (!file) {
-    showToast(t("toast.fileNotFound"), 1);
-    return;
-  }
-  await processQuickModSelection(file);
-}
-
-async function processQuickModSelection(file) {
+async function importGameBananaMod(file, modInfo, sourceURL) {
   showToast(t("toast.downloading"), 0);
   const res = await window.go.main.App.DownloadAndExtract(
     file.id,
     file.direct_url,
     file.size,
     file.md5,
-    quickModTempData.image_url,
-    quickModTempData.name,
-    quickModTempData.description,
-    quickModSourceURL,
+    modInfo.image_url,
+    modInfo.name,
+    modInfo.description,
+    sourceURL,
   );
 
   if (res.startsWith("[")) {
@@ -1978,26 +2594,28 @@ async function processQuickModSelection(file) {
   }
 
   const data = JSON.parse(res);
+  const tempDirs = [data.temp_download_dir, data.extract_path].filter(Boolean);
 
-  quickModTempDirs = [data.temp_download_dir, data.extract_path].filter(
-    Boolean,
+  const addRes = await window.go.main.App.AddMod(
+    data.name || modInfo.name || "",
+    data.description || modInfo.description || "",
+    data.extract_path,
+    data.preview_path || "",
+    data.source_url || sourceURL || "",
+    modInfo.character || "",
+    !!modInfo.is_nsfw,
   );
 
-  document.getElementById("in-path").value = data.extract_path;
-  document.getElementById("in-name").value = data.name || "";
-  document.getElementById("in-desc").value = data.description || "";
-  document.getElementById("in-url").value = data.source_url || "";
-  document.getElementById("in-character").value =
-    (quickModTempData && quickModTempData.character) || "";
-  document.getElementById("in-nsfw").checked = !!(
-    quickModTempData && quickModTempData.is_nsfw
-  );
+  await window.go.main.App.CleanupTempDirs(tempDirs);
 
-  currentImg = data.preview_path || "";
+  if (addRes !== "Success") {
+    showToast(addRes, 1);
+    return;
+  }
 
-  showTab("add");
-  showToast(t("toast.modReady"), 0);
-  showToast(t("toast.previewNote"), 0);
+  showToast(t("toast.quickImported"), 0);
+  await loadCharacters();
+  showTab("list");
 }
 
 function getStoredTheme() {
@@ -2078,6 +2696,7 @@ function setLanguage(lang) {
   initThemeOptions();
   initLanguageSelect();
   populateCharacterControls();
+  populateExploreCharacterSelect();
 
   if (modsLoaded) {
     updateCounts();
@@ -2087,6 +2706,7 @@ function setLanguage(lang) {
     if (countEl) countEl.innerText = t("header.countsInitial");
   }
 
+  renderExplore();
   updateQuickModStatus();
   refreshUpdateStatusText();
 
@@ -2155,6 +2775,7 @@ function initSettings() {
   applyTranslations();
   initThemeOptions();
   initLanguageSelect();
+  populateExploreCharacterSelect();
   initQuickCSS();
   loadAlwaysShowNsfw();
   updateQuickModStatus();

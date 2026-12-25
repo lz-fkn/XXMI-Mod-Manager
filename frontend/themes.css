@@ -295,7 +295,10 @@
 :root[data-theme="win98"] .modal-overlay,
 :root[data-theme="win98"] .settings-section,
 :root[data-theme="win98"] #search-input,
-:root[data-theme="win98"] #sort-select {
+:root[data-theme="win98"] #sort-select,
+:root[data-theme="win98"] #explore-search-input,
+:root[data-theme="win98"] #explore-sort-select,
+:root[data-theme="win98"] #explore-character-select {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }

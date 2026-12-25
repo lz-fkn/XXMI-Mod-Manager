@@ -74,6 +74,14 @@
   --toast-bg: rgba(17, 22, 32, 0.95);
   --quickmod-item-bg: rgba(255, 255, 255, 0.045);
   --quickmod-item-hover-bg: rgba(255, 255, 255, 0.08);
+
+  /* gamebanana color things */
+  --DefaultBlueColor: #6CB1E1;
+  --DefaultRedColor: #FF4E4E;
+  --DefaultGreenColor: #6EE16C;
+  --DefaultPurpleColor: #FF5E9D;
+  --DefaultGreyColor: #999999;
+  --DefaultOrangeColor: #FF7238;
 }
 
 @font-face {
@@ -249,7 +257,7 @@ body {
 
 .tabs {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   padding: 4px;
   border-radius: 999px;
   background: var(--tabs-bg);
@@ -263,6 +271,8 @@ body {
   background: transparent;
   color: var(--text-muted);
   padding: 8px 18px;
+  text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   text-transform: uppercase;
   letter-spacing: 0.6px;
@@ -285,7 +295,6 @@ body {
 }
 
 #btn-quick {
-  min-width: 178px;
   text-align: center;
   position: relative;
   overflow: hidden;
@@ -393,7 +402,9 @@ body {
   color: var(--placeholder);
 }
 
-#sort-select {
+#sort-select,
+#explore-sort-select,
+#explore-character-select {
   width: 170px;
   background: var(--search-bg);
   border: 1px solid var(--border);
@@ -843,6 +854,7 @@ input[type="file"]::file-selector-button:hover {
   flex-direction: column;
   border-radius: var(--radius-lg);
   box-shadow: var(--modal-shadow);
+  overflow: hidden;
   animation: modal-pop 0.18s ease-out;
 }
 
@@ -866,11 +878,34 @@ input[type="file"]::file-selector-button:hover {
 
 .modal-text {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   font-size: 14px;
   line-height: 1.55;
   color: var(--text-soft);
+}
+
+.modal-text img {
+  display: block;
+  max-width: 100%;
+  max-height: 55vh;
+  height: auto;
+  object-fit: contain;
+  margin: 8px 0;
+  border-radius: var(--radius-sm);
+}
+
+.modal-text iframe,
+.modal-text video {
+  max-width: 100%;
+}
+
+.modal-text pre {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .modal-little-text {
@@ -973,10 +1008,17 @@ input[type="file"]::file-selector-button:hover {
   gap: 15px;
   margin-bottom: 15px;
   align-items: flex-start;
+  min-width: 0;
 }
 
-#modal-img {
+.modal-box h3 {
+  overflow-wrap: anywhere;
+}
+
+#modal-img,
+#explore-modal-img {
   width: 50%;
+  max-height: 260px;
   height: auto;
   object-fit: contain;
   border-radius: var(--radius-sm);
@@ -1134,6 +1176,7 @@ input[type="file"]::file-selector-button:hover {
 
 .settings-actions {
   display: flex;
+  flex-shrink: 0;
   gap: 10px;
   justify-content: flex-end;
   margin-top: 12px;
@@ -1670,4 +1713,107 @@ html.always-show-nsfw .mod-card:hover .nsfw-blur {
   #character-select {
     width: 150px;
   }
+}
+
+#explore-search-input {
+  flex: 1;
+  background: var(--search-bg);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#explore-search-input::placeholder {
+  color: var(--placeholder);
+}
+
+#explore-container {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  gap: 18px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+#explore-sentinel {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+}
+
+#explore-sentinel:hover {
+  color: var(--accent-strong);
+}
+
+.explore-btn {
+  font-size: 17px;
+}
+
+.explore-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.explore-stats {
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.2px;
+}
+
+#explore-desc-modal .modal-box:hover .nsfw-blur {
+  filter: none;
+}
+
+@media (max-width: 820px) {
+  #explore-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* gamebanana color things */
+.BlueColor {
+  color:var(--DefaultBlueColor)
+}
+.GreenColor {
+  color:var(--DefaultGreenColor)
+}
+.OrangeColor {
+  color:var(--DefaultOrangeColor)
+}
+.GreyColor {
+  color:var(--DefaultGreyColor)
+}
+.RedColor {
+  color:var(--DefaultRedColor)
+}
+.PurpleColor {
+  color:var(--DefaultPurpleColor)
+}
+
+.GreyBorder {
+  border-color:var(--DefaultGreyColor)
+}
+.RedBorder {
+  border-color:var(--DefaultRedColor)
+}
+.BlueBorder {
+  border-color:var(--DefaultBlueColor)
+}
+.GreenBorder {
+  border-color:var(--DefaultGreenColor)
+}
+.OrangeBorder {
+  border-color:var(--DefaultOrangeColor)
+}
+
+.RedBorder:hover,
+.BlueBorder:hover,
+.GreenBorder:hover,
+.OrangeBorder:hover,
+.GreyBorder:hover {
+  border-color:var(--LinkHoverColor)
 }

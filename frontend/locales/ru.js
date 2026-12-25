@@ -11,6 +11,7 @@ window.XXMI_LOCALES.ru = {
     "header.countsInitial": "Модов: Н/Д, включено: Н/Д.",
 
     "tabs.collection": "Коллекция",
+    "tabs.explore": "Обзор",
     "tabs.quickImport": "Быстрый импорт",
     "tabs.manualImport": "Ручной импорт",
     "tabs.settings": "Настройки",
@@ -37,6 +38,32 @@ window.XXMI_LOCALES.ru = {
     "list.enableMod": "Включить этот мод",
     "list.enableNamed": "Включить {name}",
     "list.deleteConfirm": "Удалить файлы мода навсегда?",
+
+    "explore.searchPlaceholder": "Поиск модов на GameBanana...",
+    "explore.refresh": "ОБНОВИТЬ",
+    "explore.sortTitle": "Сортировка модов",
+    "explore.sortNewest": "Новейшие",
+    "explore.sortMostLiked": "По лайкам",
+    "explore.sortMostDownloaded": "По скачиваниям",
+    "explore.sortMostViewed": "По просмотрам",
+    "explore.characterTitle": "Фильтр по персонажу",
+    "explore.characterAll": "Все персонажи",
+    "explore.download": "СКАЧАТЬ",
+    "explore.downloadNamed": "Скачать {name}",
+    "explore.showDesc": "ОПИСАНИЕ",
+    "explore.showDescNamed": "Показать описание: {name}",
+    "explore.openOnGameBanana": "ОТКРЫТЬ НА GAMEBANANA",
+    "explore.loading": "Загрузка модов…",
+    "explore.loadMore": "ЗАГРУЗИТЬ ЕЩЁ",
+    "explore.moreCards": "Загрузка… ({rendered}/{total})",
+    "explore.empty": "На GameBanana моды не найдены.",
+    "explore.noMatch": "Ни один мод не подходит под поиск.",
+    "explore.loadFailed": "Не удалось загрузить моды с GameBanana: {error}",
+    "explore.filesBadge": "{count} файлов",
+    "explore.likesBadge": "{count} лайков",
+    "explore.downloadsBadge": "{count} скачиваний",
+    "explore.viewsBadge": "{count} просмотров",
+    "explore.busy": "Другая загрузка уже выполняется.",
 
     "form.sourceFolder": "Папка с модом",
     "form.browse": "ОБЗОР",
@@ -83,6 +110,7 @@ window.XXMI_LOCALES.ru = {
     "toast.fileNotFound": "Файл не найден в списке.",
     "toast.downloading":
       "Файл скачивается и распаковывается. Подождите немного...",
+    "toast.quickImported": "Мод скачан и добавлен в коллекцию.",
     "toast.modReady":
       "Мод готов! Проверьте данные и нажмите ДОБАВИТЬ В КОЛЛЕКЦИЮ.",
     "toast.previewNote":

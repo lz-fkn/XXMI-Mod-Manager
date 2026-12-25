@@ -435,6 +435,151 @@ func (a *App) OpenModFolder(uuid string) string {
 	return "Success"
 }
 
+type exploreScanCache struct {
+	mu       sync.Mutex
+	entries  map[string][]gamebanana.ListedMod
+	scanned  map[string]int
+	complete map[string]bool
+	total    map[string]int
+}
+
+var exploreScanState = &exploreScanCache{
+	entries:  make(map[string][]gamebanana.ListedMod),
+	scanned:  make(map[string]int),
+	complete: make(map[string]bool),
+	total:    make(map[string]int),
+}
+
+func (a *App) scanExploreByCharacter(loader, sort, characterName string, targetCount int) ([]gamebanana.ListedMod, int, bool, error) {
+
+	key := loader + "|" + sort + "|" + strings.ToLower(characterName)
+	state := exploreScanState
+	state.mu.Lock()
+	defer state.mu.Unlock()
+
+	matches := append([]gamebanana.ListedMod{}, state.entries[key]...)
+	page := state.scanned[key]
+	complete := state.complete[key]
+	total := state.total[key]
+
+	const maxPagesPerCall = 25
+	scannedThisCall := 0
+
+	for len(matches) < targetCount && !complete && scannedThisCall < maxPagesPerCall {
+		page++
+		scannedThisCall++
+		scan, err := gamebanana.ScanModListPage(page, loader, sort)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		if scan.Total > 0 {
+			total = scan.Total
+		}
+		if len(scan.Mods) == 0 || !scan.HasMore {
+			complete = true
+		}
+		for _, item := range scan.Mods {
+			resolved := a.resolveCharacter(
+				loader,
+				item.CategoryID,
+				item.CategoryName,
+				item.SuperCategoryName,
+			)
+			if strings.EqualFold(resolved, characterName) {
+				matches = append(matches, item)
+			}
+		}
+	}
+
+	state.entries[key] = matches
+	state.scanned[key] = page
+	state.complete[key] = complete
+	state.total[key] = total
+
+	matchCount := len(state.entries[key])
+	if len(matches) > targetCount {
+		matches = matches[:targetCount]
+	}
+	return matches, matchCount, !complete || matchCount > targetCount, nil
+}
+
+func (a *App) FetchExploreMods(page int, loader, sort, search string, categoryID int, characterName string) string {
+	if page < 1 {
+		page = 1
+	}
+	characterName = strings.TrimSpace(characterName)
+	const pageSize = 30
+	targetCount := page * pageSize
+
+	var (
+		list gamebanana.ModListPage
+		err  error
+	)
+	if characterName != "" && categoryID == 0 && strings.TrimSpace(search) == "" {
+		items, matchCount, hasMore, scanErr := a.scanExploreByCharacter(loader, sort, characterName, targetCount)
+		if scanErr != nil {
+			return scanErr.Error()
+		}
+		start := (page - 1) * pageSize
+		if start > len(items) {
+			start = len(items)
+		}
+		end := start + pageSize
+		if end > len(items) {
+			end = len(items)
+		}
+		selected := items[start:end]
+		selected = gamebanana.HydrateMods(selected, loader)
+		list = gamebanana.ModListPage{
+			Mods:    selected,
+			Page:    page,
+			Total:   matchCount,
+			HasMore: hasMore,
+		}
+	} else {
+		list, err = gamebanana.FetchModList(page, loader, sort, search, categoryID)
+		if err != nil {
+			return err.Error()
+		}
+	}
+
+	mods := make([]ExploreMod, 0, len(list.Mods))
+	for _, item := range list.Mods {
+		mods = append(mods, ExploreMod{
+			ID:          item.ID,
+			Name:        item.Name,
+			Description: item.Description,
+			SourceURL:   item.SourceURL,
+			ImageURL:    item.ImageURL,
+			ThumbURL:    item.ThumbURL,
+			Character: a.resolveCharacter(
+				loader,
+				item.CategoryID,
+				item.CategoryName,
+				item.SuperCategoryName,
+			),
+			IsNSFW:        item.IsNSFW,
+			FileCount:     item.FileCount,
+			LikeCount:     item.LikeCount,
+			DownloadCount: item.DownloadCount,
+			ViewCount:     item.ViewCount,
+		})
+	}
+
+	result := ExploreResult{
+		Mods:    mods,
+		Page:    list.Page,
+		Total:   list.Total,
+		HasMore: list.HasMore,
+	}
+
+	jsonBytes, err := json.Marshal(result)
+	if err != nil {
+		return fmt.Sprintf("[explore] result marshal error: %v", err)
+	}
+	return string(jsonBytes)
+}
+
 func (a *App) FetchQuickModInfo(url string, loader string) string {
 	atomic.StoreInt32(&a.status, -1)
 	defer atomic.StoreInt32(&a.status, -999)

@@ -60,8 +60,10 @@ type CategoryInfo struct {
 }
 
 type ModResponse struct {
+	ID                int                      `json:"_idRow"`
 	Name              string                   `json:"_sName"`
 	Description       string                   `json:"_sText"`
+	ProfileURL        string                   `json:"_sProfileUrl"`
 	Preview           map[string]interface{}   `json:"_aPreviewMedia"`
 	Files             []map[string]interface{} `json:"_aFiles"`
 	Game              GameInfo                 `json:"_aGame"`
@@ -69,6 +71,9 @@ type ModResponse struct {
 	SuperCategory     CategoryInfo             `json:"_aSuperCategory"`
 	IsNSFW            bool                     `json:"_bIsNsfw"`
 	HasContentRatings bool                     `json:"_bHasContentRatings"`
+	LikeCount         int                      `json:"_nLikeCount"`
+	DownloadCount     int                      `json:"_nDownloadCount"`
+	ViewCount         int                      `json:"_nViewCount"`
 }
 
 func getDirectURL(dlURL string, client *http.Client) string {
@@ -111,7 +116,7 @@ func FetchModInfo(modURL string, loader string) (interface{}, string) {
 
 	modID := matches[1]
 
-	props := "_sName,_sText,_aPreviewMedia,_aFiles,_aGame,_aCategory,_aSuperCategory,_bIsNsfw,_bHasContentRatings"
+	props := listProps
 
 	apiURL := fmt.Sprintf(
 		"%s%s?_csvProperties=%s",

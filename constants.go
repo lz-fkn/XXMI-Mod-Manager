@@ -101,3 +101,26 @@ type QuickModExtractResult struct {
 	Character       string `json:"character"`
 	IsNSFW          bool   `json:"is_nsfw"`
 }
+
+type ExploreMod struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	SourceURL     string `json:"source_url"`
+	ImageURL      string `json:"image_url"`
+	ThumbURL      string `json:"thumb_url"`
+	Character     string `json:"character"`
+	IsNSFW        bool   `json:"is_nsfw"`
+	FileCount     int    `json:"file_count"`
+	LikeCount     int    `json:"like_count"`
+	DownloadCount int    `json:"download_count"`
+	ViewCount     int    `json:"view_count"`
+}
+
+type ExploreResult struct {
+	Mods      []ExploreMod `json:"mods"`
+	Page      int          `json:"page"`
+	Total     int          `json:"total"`
+	HasMore   bool         `json:"has_more"`
+	ScannedTo int          `json:"scanned_to,omitempty"`
+}
