@@ -166,6 +166,9 @@ window.XXMI_LOCALES.ru = {
     "settings.updateAvailable": "Доступно обновление: {version}",
     "settings.upToDate": "У вас последняя версия.",
     "settings.fetchFailed": "Не удалось проверить обновления.",
+    "settings.other": "Разное",
+    "settings.otherHint": "Всякие разные настройки.",
+    "settings.seasonalToggle": "СЕЗОННЫЕ ЭФФЕКТЫ",
 
     "theme.default": "По умолчанию",
     "theme.contrast": "Высокий контраст",

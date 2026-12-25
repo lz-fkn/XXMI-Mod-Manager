@@ -21,6 +21,7 @@
     </script>
   </head>
   <body>
+    <div id="seasonal-effects"></div>
     <div id="bg-container">
       <div id="bg-layer-1" class="bg-layer active"></div>
       <div id="bg-layer-2" class="bg-layer"></div>
@@ -470,8 +471,7 @@
           <section class="settings-section">
             <h3 data-i18n="settings.stats">Statistics</h3>
             <p class="settings-hint" data-i18n="settings.statsHint">
-              A playful look at your collection: how many mods you have, how
-              many are active, and how they are spread across characters.
+              How many mods you have, how many are active, and how they are spread across characters.
             </p>
             <div class="settings-actions">
               <button
@@ -480,6 +480,22 @@
                 data-i18n="settings.showStats"
               >
                 SHOW STATS
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3 data-i18n="settings.other">Other</h3>
+            <p class="settings-hint" data-i18n="settings.otherHint">
+              Other random settings.
+            </p>
+            <div class="settings-actions">
+              <button
+                class="btn-sec"
+                onclick="seasonal.toggle()"
+                data-i18n="settings.seasonalToggle"
+              >
+                SEASONAL EFFECTS
               </button>
             </div>
           </section>
@@ -825,6 +841,7 @@
     <script src="i18n.js"></script>
     <script src="purify.min.js"></script>
     <script src="marked.umd.min.js"></script>
+    <script src="seasonal.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

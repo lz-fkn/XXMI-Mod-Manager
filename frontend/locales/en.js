@@ -165,6 +165,9 @@ window.XXMI_LOCALES.en = {
     "settings.updateAvailable": "Update available: {version}",
     "settings.upToDate": "You're up to date.",
     "settings.fetchFailed": "Could not check for updates.",
+    "settings.other": "Other",
+    "settings.otherHint": "Other random settings.",
+    "settings.seasonalToggle": "SEASONAL EFFECTS",    
 
     "theme.default": "Default",
     "theme.contrast": "High Contrast",
