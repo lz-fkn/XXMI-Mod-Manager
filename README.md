@@ -71,6 +71,7 @@ if it wasn't obvious yet, this manager is windows/amd64 only, and requires msedg
 * [DOMPurify v3.5.2](https://github.com/cure53/dompurify) (/frontend/purify.min.js)
 * [7-Zip v25.01 (x64)](https://www.7-zip.org/) (/internal/7z.exe, /internal/7z.dll)
 * [Tektur](https://fonts.google.com/specimen/Tektur) (/frontend/assets/fonts/Tektur-Medium.ttf)
+* [Roboto](https://fonts.google.com/specimen/Roboto) (/frontend/assets/fonts/Roboto-Regular.ttf)
 * [Bad Script](https://fonts.google.com/specimen/Bad+Script) (/frontend/assets/fonts/BadScript-Regular.ttf)
 * [Sansation](https://fonts.google.com/specimen/Sansation) (/frontend/assets/fonts/Sansation-Regular.ttf)
 * [PxPlus IBM VGA 8x16](https://int10h.org/oldschool-pc-fonts/fontlist/font?ibm_vga_8x16) (/frontend/assets/fonts/PxPlus_IBM_VGA_8x16.ttf)
