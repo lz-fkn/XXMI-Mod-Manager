@@ -939,3 +939,282 @@
   gap: 8px;
   border-radius: 0 !important;
 }
+
+/* consoley */
+:root[data-theme="consoley"] {
+  --bg: #0000aa;
+  --surface: #000080;
+  --surface-solid: #000080;
+  --surface-raised: #0000aa;
+  --surface-hover: #0000cc;
+  --border: #5555ff;
+  --border-strong: #aaaaaa;
+  --text: #ffffff;
+  --text-soft: #cccccc;
+  --text-muted: #aaaaaa;
+  --accent: #55ffff;
+  --accent-strong: #ffffff;
+  --accent-soft: #000080;
+  --on-accent: #000000;
+  --success: #55ff55;
+  --success-strong: #aaffaa;
+  --danger: #ff5555;
+  --font-family: "IBMVGA8", monospace;
+  --font-mono: "IBMVGA8", monospace;
+  --radius-sm: 0px;
+  --radius: 0px;
+  --radius-lg: 0px;
+  --shadow: none;
+  --shadow-soft: none;
+  --gradient-1: #ffffff;
+  --gradient-2: #55ffff;
+  --gradient-3: #aaaaaa;
+  --overlay-color: rgba(0, 0, 0, 0.8);
+  --scroll-thumb: #aaaaaa;
+  --scroll-thumb-hover: #ffffff;
+  --header-bg: #000080;
+  --tabs-bg: #000080;
+  --tab-hover-bg: #0000cc;
+  --tab-active-bg: #55ffff;
+  --tab-active-shadow: none;
+  --search-bg: #000000;
+  --placeholder: #888888;
+  --option-bg: #000080;
+  --card-bg: #000080;
+  --card-img-bg: #000000;
+  --card-name-color: #ffff55;
+  --card-name-border: #5555ff;
+  --card-enabled-border: #55ff55;
+  --card-enabled-glow: transparent;
+  --actions-bg: #000080;
+  --actions-border: #5555ff;
+  --icon-bg: #0000aa;
+  --link-hover: #ffff55;
+  --link-soft-hover: #ffffff;
+  --danger-text: #ff5555;
+  --danger-hover-bg: #800000;
+  --danger-hover-border: #ff5555;
+  --empty-bg: #000080;
+  --input-bg: #000000;
+  --input-bg-focus: #000000;
+  --input-focus-border: #55ffff;
+  --input-focus-shadow: none;
+  --btn-main-bg: #55ffff;
+  --btn-main-border: #ffffff;
+  --btn-main-shadow: none;
+  --btn-main-shadow-hover: none;
+  --apply-bg: #55ff55;
+  --run-bg: #55ffff;
+  --bottom-actions-bg: #000080;
+  --modal-overlay-bg: rgba(0, 0, 0, 0.85);
+  --modal-bg: #000080;
+  --modal-shadow: none;
+  --toast-bg: #000080;
+  --quickmod-item-bg: #000080;
+  --quickmod-item-hover-bg: #0000cc;
+}
+
+:root[data-theme="consoley"] #bg-container {
+  display: none;
+}
+
+:root[data-theme="consoley"] *,
+:root[data-theme="consoley"] *::before,
+:root[data-theme="consoley"] *::after {
+  border-radius: 0 !important;
+  animation: none !important;
+  transition: none !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="consoley"] body {
+  background: #0000aa;
+  font-family: "IBMVGA8", monospace;
+  letter-spacing: 0;
+}
+
+:root[data-theme="consoley"] .header,
+:root[data-theme="consoley"] .bottom-actions,
+:root[data-theme="consoley"] .modal-overlay,
+:root[data-theme="consoley"] .settings-section,
+:root[data-theme="consoley"] #search-input,
+:root[data-theme="consoley"] #sort-select,
+:root[data-theme="consoley"] #explore-search-input,
+:root[data-theme="consoley"] #explore-sort-select,
+:root[data-theme="consoley"] #explore-character-select {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme="consoley"] .header h2 {
+  animation: none;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+:root[data-theme="consoley"] .header h2::before {
+  content: "> ";
+  color: #55ff55;
+}
+
+:root[data-theme="consoley"] .header h4 {
+  color: #55ffff;
+}
+
+:root[data-theme="consoley"] .mod-card,
+:root[data-theme="consoley"] .modal-box,
+:root[data-theme="consoley"] .settings-section,
+:root[data-theme="consoley"] .toast {
+  border: 1px solid #5555ff;
+  background: #000080;
+}
+
+:root[data-theme="consoley"] .mod-card:hover {
+  border-color: #55ffff;
+  transform: none;
+}
+
+:root[data-theme="consoley"] .mod-name {
+  color: #ffff55;
+  border-bottom: 1px solid #5555ff;
+  text-transform: uppercase;
+}
+
+:root[data-theme="consoley"] .mod-desc,
+:root[data-theme="consoley"] .modal-text,
+:root[data-theme="consoley"] .settings-hint,
+:root[data-theme="consoley"] .quickmod-file-desc,
+:root[data-theme="consoley"] .stats-lead,
+:root[data-theme="consoley"] .update-lead {
+  color: #cccccc;
+}
+
+:root[data-theme="consoley"] .tabs {
+  background: #000080;
+  border: 1px solid #5555ff;
+  padding: 4px;
+  gap: 4px;
+}
+
+:root[data-theme="consoley"] .tab-btn,
+:root[data-theme="consoley"] .btn-sec,
+:root[data-theme="consoley"] .icon-btn {
+  background: #000080;
+  color: #ffffff;
+  border: 1px solid #aaaaaa;
+  text-transform: uppercase;
+}
+
+:root[data-theme="consoley"] .tab-btn:hover,
+:root[data-theme="consoley"] .btn-sec:hover,
+:root[data-theme="consoley"] .icon-btn:hover {
+  background: #0000cc;
+  border-color: #55ffff;
+  color: #55ffff;
+}
+
+:root[data-theme="consoley"] .tab-btn.active,
+:root[data-theme="consoley"] .btn-main,
+:root[data-theme="consoley"] .save-bar {
+  background: #55ffff;
+  color: #000000;
+  border: 1px solid #ffffff;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+:root[data-theme="consoley"] .btn-main:hover,
+:root[data-theme="consoley"] .save-bar:hover,
+:root[data-theme="consoley"] .tab-btn.active:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+:root[data-theme="consoley"] input,
+:root[data-theme="consoley"] textarea,
+:root[data-theme="consoley"] select {
+  background: #000000;
+  color: #55ff55;
+  border: 1px solid #aaaaaa;
+  caret-color: #55ff55;
+}
+
+:root[data-theme="consoley"] input:focus,
+:root[data-theme="consoley"] textarea:focus,
+:root[data-theme="consoley"] select:focus {
+  border-color: #55ffff;
+  outline: 1px solid #55ffff;
+  outline-offset: 1px;
+}
+
+:root[data-theme="consoley"] input::placeholder,
+:root[data-theme="consoley"] textarea::placeholder {
+  color: #888888;
+}
+
+:root[data-theme="consoley"] #mods-count {
+  color: #55ffff;
+  border: 1px solid #5555ff;
+  background: #000000;
+}
+
+:root[data-theme="consoley"] .bottom-actions {
+  border: 1px solid #5555ff;
+  background: #000080;
+}
+
+:root[data-theme="consoley"] .modal-box h3,
+:root[data-theme="consoley"] #modal-title {
+  background: #55ffff;
+  color: #000000;
+  padding: 6px 10px;
+  border: none;
+  text-transform: uppercase;
+}
+
+:root[data-theme="consoley"] .empty-state {
+  background: #000080;
+  border: 1px dashed #5555ff;
+  color: #aaaaaa;
+}
+
+:root[data-theme="consoley"] .quickmod-file-item:hover {
+  background: #0000cc;
+  color: #ffffff;
+  transform: none;
+}
+
+:root[data-theme="consoley"] .quickmod-file-item:hover .quickmod-file-name,
+:root[data-theme="consoley"] .quickmod-file-item:hover .quickmod-file-desc,
+:root[data-theme="consoley"] .quickmod-file-item:hover .quickmod-file-meta {
+  color: #ffffff;
+}
+
+:root[data-theme="consoley"] ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+:root[data-theme="consoley"] ::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+:root[data-theme="consoley"] ::-webkit-scrollbar-thumb {
+  background: #aaaaaa;
+  border: 2px solid #000000;
+}
+
+:root[data-theme="consoley"] ::-webkit-scrollbar-thumb:hover {
+  background: #ffffff;
+}
+
+:root[data-theme="consoley"] ::selection {
+  background: #55ffff;
+  color: #000000;
+}

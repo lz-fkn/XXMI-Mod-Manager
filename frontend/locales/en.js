@@ -175,6 +175,7 @@ window.XXMI_LOCALES.en = {
     "theme.win98": "Windows 98",
     "theme.paper": "Notebook",
     "theme.soma": "SOMAtic",
+    "theme.consoley": "Consoley",
 
     "package.title": "Import Package",
     "package.infoFile": "File",

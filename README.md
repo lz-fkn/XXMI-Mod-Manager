@@ -73,6 +73,7 @@ if it wasn't obvious yet, this manager is windows/amd64 only, and requires msedg
 * [Tektur](https://fonts.google.com/specimen/Tektur) (/frontend/assets/fonts/Tektur-Medium.ttf)
 * [Bad Script](https://fonts.google.com/specimen/Bad+Script) (/frontend/assets/fonts/BadScript-Regular.ttf)
 * [Sansation](https://fonts.google.com/specimen/Sansation) (/frontend/assets/fonts/Sansation-Regular.ttf)
+* [PxPlus IBM VGA 8x16](https://int10h.org/oldschool-pc-fonts/fontlist/font?ibm_vga_8x16) (/frontend/assets/fonts/PxPlus_IBM_VGA_8x16.ttf)
 * [HoYoverse](https://www.hoyoverse.com/), [Kuro Games](https://www.kurogames.com/), [Gryphline](https://www.gryphline.com/) - background images (63 total images, /frontend/assets/images/\*bg\*.webp)
 * [KangG](https://www.pixiv.net/en/users/113724083) - [pixiv illust 128189736](https://www.pixiv.net/en/artworks/128189736) (/frontend/assets/images/bg9.webp, /frontend/assets/images/ZZMI/bg6.webp)
 * [HALLEY LABS](https://lapfox.bandcamp.com/) - "Kitsune² - Rainbow Tylenol" (/frontend/assets/audio/rainbow_tylenol.m4a)

@@ -176,6 +176,7 @@ window.XXMI_LOCALES.ru = {
     "theme.win98": "Windows 98",
     "theme.paper": "Тетрадка",
     "theme.soma": "СОМАтическая",
+    "theme.consoley": "Консольненько",
 
     "package.title": "Импорт пакета",
     "package.infoFile": "Файл",

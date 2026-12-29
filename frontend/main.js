@@ -58,20 +58,13 @@ const SETTINGS_STORAGE = {
 };
 
 const THEMES = [
-  { id: "default", labelKey: "theme.default", colors: ["#4f8cff", "#121722"] },
-  {
-    id: "contrast",
-    labelKey: "theme.contrast",
-    colors: ["#00ff00", "#000000"],
-  },
-  {
-    id: "material",
-    labelKey: "theme.material",
-    colors: ["#d0bcff", "#1e1e1e"],
-  },
-  { id: "win98", labelKey: "theme.win98", colors: ["#008080", "#c0c0c0"] },
-  { id: "paper", labelKey: "theme.paper", colors: ["#f7f1df", "#2f6fb3"] },
-  { id: "soma", labelKey: "theme.soma", colors: ["#7fd7d0", "#0b1a1d"] },
+  { id: "default",  labelKey: "theme.default",  colors: ["#4f8cff", "#121722"] },
+  { id: "contrast", labelKey: "theme.contrast", colors: ["#00ff00", "#000000"] },
+  { id: "material", labelKey: "theme.material", colors: ["#d0bcff", "#1e1e1e"] },
+  { id: "win98",    labelKey: "theme.win98",    colors: ["#008080", "#c0c0c0"] },
+  { id: "paper",    labelKey: "theme.paper",    colors: ["#f7f1df", "#2f6fb3"] },
+  { id: "soma",     labelKey: "theme.soma",     colors: ["#7fd7d0", "#0b1a1d"] },
+  { id: "consoley", labelKey: "theme.consoley", colors: ["#ffffff", "#0000aa"] },
 ];
 
 const validFolders = ["ZZMI", "GIMI", "SRMI", "WWMI", "HIMI", "EFMI"];
